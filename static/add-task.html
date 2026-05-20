@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q.schedule — Новая задача</title>
+
+  <!-- Style in <head> (Lab 2.1) -->
+  <style>
+    /* Tag selector (Lab 2.3) */
+    fieldset {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    legend {
+      padding: 0 10px;
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--q);
+    }
+
+    /* Class selector (Lab 2.3) */
+    .preview-card {
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      min-height: 72px;
+    }
+
+    /* Cascading: p inside .preview-card gets dim color (class+tag, Lab 2.4) */
+    .preview-card p { font-size: 11px; color: var(--text-dim); margin: 0; margin-top: 4px; }
+
+    /* Inheritance: form elements inherit font-family from body (Lab 2.4) */
+    form input, form select, form textarea { font-family: inherit; }
+
+    /* CSS animation: slider track fill via gradient (Lab 2.6) */
+    input[type="range"] {
+      background: linear-gradient(to right, var(--q) 0%, var(--q) var(--fill, 40%), var(--bg-4) var(--fill, 40%));
+      transition: background 0.15s;
+    }
+
+    /* :valid / :invalid / :required / :optional (Lab 2) */
+    .form-group input:required:valid:not(:placeholder-shown) { border-color: var(--success); }
+    .form-group input:required:invalid:not(:placeholder-shown) {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(255,107,107,0.12);
+    }
+  </style>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- TOP NAV -->
+<nav class="topnav">
+  <a href="schedule.html" class="topnav-brand"><span class="q-mark">Ku</span>Ske</a>
+  <div class="topnav-links">
+    <a href="schedule.html">Расписание</a>
+    <a href="add-task.html" class="active">+ Задача</a>
+    <a href="settings.html">Настройки</a>
+  </div>
+  <div class="topnav-right">
+    <span id="nav-username" style="font-size:12px; color:var(--text-dim);">...</span>
+    <a href="login.html" class="btn btn-sm">Выйти</a>
+  </div>
+</nav>
+
+<div class="page" style="max-width: 760px;">
+
+  <div class="fade-up" style="margin-bottom:28px;">
+    <!-- h1 (Lab 1.1) -->
+    <h1>Новая задача</h1>
+    <p style="font-size:12px; color:var(--text-dim); margin-top:6px;">
+      <!-- em + strong (Lab 1.3) -->
+      Опиши задачу — <em>алгоритм сам расставит</em> её в расписание.
+      <br/><!-- Lab 1.4 -->
+      Текущая неделя <strong>защищена</strong>: задача попадёт в будущее.
+    </p>
+  </div>
+
+  <div style="display:grid; grid-template-columns: 1fr 320px; gap:24px; align-items:start;">
+
+    <!-- ===== FORM ===== -->
+    <div>
+      <!-- Lab 2 — тег form -->
+      <form id="task-form" novalidate>
+
+        <fieldset>
+          <legend>Основное</legend>
+
+          <!-- Title -->
+          <div class="form-group">
+            <label for="f-title">
+              Название <span class="required-mark">*</span>
+            </label>
+            <!-- inline style (Lab 2.1 первый тип) -->
+            <input
+              type="text"
+              id="f-title"
+              name="title"
+              placeholder="Например: Написать unit-тесты"
+              required
+              minlength="3"
+              maxlength="120"
+              autocomplete="off"
+              style="font-size: 15px; padding: 12px 14px;"
+            />
+            <div class="form-hint">От 3 до 120 символов</div>
+            <div class="form-error" id="err-title">Название слишком короткое (мин. 3 символа)</div>
+          </div>
+
+          <!-- Description -->
+          <div class="form-group">
+            <label for="f-desc">
+              Описание <span class="optional-mark">(опционально)</span>
+            </label>
+            <textarea
+              id="f-desc"
+              name="description"
+              rows="3"
+              placeholder="Что конкретно нужно сделать..."
+            ></textarea>
+          </div>
+
+          <!-- Deadline -->
+          <div class="form-group">
+            <label for="f-deadline">
+              Дедлайн <span class="optional-mark">(опционально, но рекомендуется)</span>
+            </label>
+            <input
+              type="date"
+              id="f-deadline"
+              name="deadline"
+            />
+            <div class="form-hint">Влияет на приоритет в алгоритме. Без дедлайна — низкий приоритет.</div>
+            <div class="form-error" id="err-deadline">Дедлайн не может быть в прошлом</div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Оценка задачи</legend>
+
+          <!-- h2 (Lab 1.1) -->
+          <h2 style="margin-top:0; margin-bottom:16px; font-size:0.85rem; color:var(--text-dim);">Три параметра определяют место задачи в расписании</h2>
+
+          <!-- Urgency slider -->
+          <div class="slider-group">
+            <label for="f-urgency">
+              <span>Срочность</span>
+              <span class="slider-val" id="val-urgency">3</span>
+            </label>
+            <input
+              type="range"
+              id="f-urgency"
+              name="urgency"
+              min="1" max="5" value="3" step="1"
+              oninput="updateSlider('urgency', this.value)"
+            />
+            <div class="slider-labels">
+              <span>Низкая</span>
+              <span>Нейтральная</span>
+              <span>Критичная</span>
+            </div>
+          </div>
+
+          <!-- Complexity slider -->
+          <div class="slider-group">
+            <label for="f-complexity">
+              <span>Сложность</span>
+              <span class="slider-val" id="val-complexity">3</span>
+            </label>
+            <input
+              type="range"
+              id="f-complexity"
+              name="complexity"
+              min="1" max="5" value="3" step="1"
+              oninput="updateSlider('complexity', this.value)"
+            />
+            <div class="slider-labels">
+              <span>Лёгкая</span>
+              <span>Средняя</span>
+              <span>Тяжёлая</span>
+            </div>
+          </div>
+
+          <!-- Motivation slider -->
+          <div class="slider-group">
+            <label for="f-motivation">
+              <span>Мотивация</span>
+              <span class="slider-val" id="val-motivation">3</span>
+            </label>
+            <input
+              type="range"
+              id="f-motivation"
+              name="motivation"
+              min="1" max="5" value="3" step="1"
+              oninput="updateSlider('motivation', this.value)"
+            />
+            <div class="slider-labels">
+              <span>Не хочется</span>
+              <span>Нейтрально</span>
+              <span>Хочется</span>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Submit -->
+        <div style="display:flex; gap:12px; align-items:center;">
+          <button type="submit" class="btn btn-primary">Запланировать задачу</button>
+          <button type="button" class="btn" onclick="resetForm()">Очистить</button>
+          <a href="schedule.html" class="btn">Отмена</a>
+        </div>
+
+        <div id="form-ok" style="display:none; margin-top:14px; font-size:12px; color:var(--success);">
+          ✓ Задача добавлена — алгоритм расставил её в расписание
+        </div>
+
+      </form>
+    </div>
+
+    <!-- ===== SIDEBAR PREVIEW ===== -->
+    <div class="fade-up fade-up-1">
+      <!-- h3 (Lab 1.1) -->
+      <h3>Предпросмотр</h3>
+      <p style="font-size:11px; color:var(--text-dim); margin-bottom:12px;">Так будет выглядеть карточка в расписании</p>
+
+      <div class="preview-card" id="preview-card">
+        <div id="preview-title" style="font-size:12px; color:var(--text-hi); margin-bottom:8px; line-height:1.35;">Название задачи...</div>
+        <div style="display:flex; gap:4px;" id="preview-dots">
+          <div class="dot dot-urg-3" id="p-dot-urg" title="Срочность"></div>
+          <div class="dot dot-cmp-3" id="p-dot-cmp" title="Сложность"></div>
+          <div class="dot dot-mot-3" id="p-dot-mot" title="Мотивация"></div>
+        </div>
+        <p id="preview-deadline"></p>
+      </div>
+
+      <!-- h4, h5 (Lab 1.1) -->
+      <h4 style="margin-top:20px;">Алгоритм планирования</h4>
+      <h5>Score задачи рассчитывается так:</h5>
+
+      <div class="card" style="margin-top:8px; font-size:11px; line-height:1.9;">
+        <div style="color:var(--text-dim); margin-bottom:6px; font-size:9px; letter-spacing:0.1em;">ФОРМУЛА</div>
+        <code style="font-size:11px; color:var(--text-hi); background:none; border:none; padding:0;">
+          score = urgency × 2<br/>
+          &nbsp;&nbsp;&nbsp;&nbsp;+ (14 − days_to_deadline)<br/>
+          &nbsp;&nbsp;&nbsp;&nbsp;+ complexity × 0.5
+        </code>
+        <hr class="divider" style="margin:12px 0;" />
+        <div style="color:var(--text-dim); font-size:10px; line-height:1.7;">
+          <strong style="color:var(--text-hi);">Мотивация</strong> не влияет на то, <em>когда</em> задача —
+          влияет на то, с кем рядом.
+          Алгоритм чередует низкую мотивацию с высокой в один день.
+        </div>
+      </div>
+
+      <!-- Unordered list (Lab 1.5) -->
+      <h5 style="margin-top:16px;">Правила расстановки</h5>
+      <ul class="styled" style="margin-top:6px;">
+        <li>Текущая неделя — <em>locked</em></li>
+        <li>Лимит нагрузки в день — complexity sum ≤ 15</li>
+        <li>Не более 2 низкомотивационных подряд</li>
+        <li>Дедлайн-задачи идут в приоритете</li>
+      </ul>
+
+      <!-- Image (Lab 1.6) -->
+      <img
+        src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='80' viewBox='0 0 280 80'%3E%3Crect width='280' height='80' fill='%2318181e'/%3E%3Crect x='8' y='10' width='36' height='60' rx='3' fill='%231e1e26' stroke='%237c6fff' stroke-width='1'/%3E%3Crect x='52' y='20' width='36' height='50' rx='3' fill='%231e1e26' stroke='%23252530' stroke-width='1'/%3E%3Crect x='96' y='15' width='36' height='55' rx='3' fill='%231e1e26' stroke='%23252530' stroke-width='1'/%3E%3Crect x='140' y='25' width='36' height='45' rx='3' fill='%231e1e26' stroke='%23252530' stroke-width='1'/%3E%3Crect x='184' y='30' width='36' height='40' rx='3' fill='%231e1e26' stroke='%23252530' stroke-width='1'/%3E%3Crect x='228' y='35' width='36' height='35' rx='3' fill='%231e1e26' stroke='%23252530' stroke-width='1'/%3E%3Ctext x='26' y='77' text-anchor='middle' fill='%237c6fff' font-family='monospace' font-size='8'%3EПН%3C/text%3E%3Ctext x='70' y='77' text-anchor='middle' fill='%2355556a' font-family='monospace' font-size='8'%3EВТ%3C/text%3E%3Ctext x='114' y='77' text-anchor='middle' fill='%2355556a' font-family='monospace' font-size='8'%3EСР%3C/text%3E%3Ctext x='158' y='77' text-anchor='middle' fill='%2355556a' font-family='monospace' font-size='8'%3EЧТ%3C/text%3E%3Ctext x='202' y='77' text-anchor='middle' fill='%2355556a' font-family='monospace' font-size='8'%3EПТ%3C/text%3E%3Ctext x='246' y='77' text-anchor='middle' fill='%2355556a' font-family='monospace' font-size='8'%3EСБ%3C/text%3E%3C/svg%3E"
+        alt="Пример распределения нагрузки по дням недели"
+        style="width:100%; border-radius:4px; margin-top:12px;"
+      />
+      <p style="font-size:10px; color:var(--text-dim); text-align:center; margin-top:4px;">
+        <em>Рис. 1 — алгоритм равномерно распределяет нагрузку</em>
+      </p>
+
+      <!-- h6 (Lab 1.1) -->
+      <h6 style="margin-top:16px;">ГОРИЗОНТ: 14 ДНЕЙ · ОБНОВЛЕНИЕ: ПРИ ДОБАВЛЕНИИ</h6>
+
+      <!-- Ordered list (Lab 1.5) -->
+      <ol class="styled" style="margin-top:8px; font-size:11px;">
+        <li>Задача добавляется в очередь</li>
+        <li>Алгоритм пересчитывает будущие недели</li>
+        <li>Backlog получает непомещённые задачи</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<script>
+
+const urlParams = new URLSearchParams(window.location.search);
+const editIdStr = urlParams.get('edit');
+const editId = editIdStr && editIdStr !== 'null' ? parseInt(editIdStr, 10) : NaN;
+
+console.log('Режим редактирования. editId =', editId);
+
+if (!isNaN(editId)) {
+    document.querySelector('h1').textContent = 'Редактировать задачу';
+    document.querySelector('button[type="submit"]').textContent = 'Сохранить изменения';
+
+    (async function loadTask() {
+        const res = await fetch('/api/tasks');
+        if (!res.ok) return;
+        const tasks = await res.json();
+        const task = tasks.find(t => t.id === editId);
+        if (!task) {
+            console.warn('Задача с ID', editId, 'не найдена');
+            return;
+        }
+
+        document.getElementById('f-title').value = task.title;
+        document.getElementById('f-desc').value = task.description || '';
+        document.getElementById('f-urgency').value = task.urgency;
+        document.getElementById('f-complexity').value = task.complexity;
+        document.getElementById('f-motivation').value = task.motivation;
+
+        if (task.deadline) {
+            document.getElementById('f-deadline').value = task.deadline.split('T')[0];
+        }
+
+        ['urgency', 'complexity', 'motivation'].forEach(n => {
+            updateSlider(n, document.getElementById('f-' + n).value);
+        });
+
+        document.getElementById('preview-title').textContent = task.title;
+    })();
+}
+
+  (async function() {
+    try {
+      const res = await fetch('/api/me');
+      if (res.status === 401) {
+        window.location.href = '/login.html';
+        return;
+      }
+      const user = await res.json();
+      document.getElementById('nav-username').textContent = user.username;
+    } catch(e) {
+      window.location.href = '/login.html';
+    }
+  })();
+
+  async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/login.html';
+  }
+</script>
+
+<script>
+  // ---- Slider update ----
+  function updateSlider(name, val) {
+    document.getElementById('val-' + name).textContent = val;
+    const dotMap = { urgency: 'p-dot-urg', complexity: 'p-dot-cmp', motivation: 'p-dot-mot' };
+    const prefMap = { urgency: 'dot-urg-', complexity: 'dot-cmp-', motivation: 'dot-mot-' };
+    const dot = document.getElementById(dotMap[name]);
+    dot.className = 'dot ' + prefMap[name] + val;
+
+    const input = document.getElementById('f-' + name);
+    const pct = ((val - 1) / 4 * 100).toFixed(0) + '%';
+    input.style.setProperty('--fill', pct);
+  }
+
+  ['urgency','complexity','motivation'].forEach(n => {
+    const el = document.getElementById('f-' + n);
+    updateSlider(n, el.value);
+  });
+
+  document.getElementById('f-title').addEventListener('input', function() {
+    const val = this.value.trim() || 'Название задачи...';
+    document.getElementById('preview-title').textContent = val;
+  });
+
+  document.getElementById('f-deadline').addEventListener('input', function() {
+    const el = document.getElementById('preview-deadline');
+    el.textContent = this.value ? 'Дедлайн: ' + this.value : '';
+  });
+
+  document.getElementById('f-deadline').min = new Date().toISOString().split('T')[0];
+
+  // ---- JS Validation (Lab 2) ----
+  function showErr(id, show) {
+    document.getElementById(id).classList.toggle('show', show);
+  }
+
+  function validate() {
+    let ok = true;
+
+    const title = document.getElementById('f-title').value.trim();
+    const titleOk = title.length >= 3 && title.length <= 120;
+    showErr('err-title', !titleOk);
+    if (!titleOk) ok = false;
+
+    const dl = document.getElementById('f-deadline').value;
+    if (dl) {
+      const dlOk = new Date(dl) >= new Date(new Date().toDateString());
+      showErr('err-deadline', !dlOk);
+      if (!dlOk) ok = false;
+    } else {
+      showErr('err-deadline', false);
+    }
+
+    return ok;
+  }
+
+  // Real-time on blur
+  document.getElementById('f-title').addEventListener('blur', validate);
+  document.getElementById('f-deadline').addEventListener('blur', validate);
+
+    // ---- Form submit ----
+    document.getElementById('task-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    if (!validate()) return;
+
+    const deadline = document.getElementById('f-deadline').value;
+    let body = {
+        title:       document.getElementById('f-title').value.trim(),
+        description: document.getElementById('f-desc').value.trim(),
+        urgency:     parseInt(document.getElementById('f-urgency').value),
+        complexity:  parseInt(document.getElementById('f-complexity').value),
+        motivation:  parseInt(document.getElementById('f-motivation').value),
+        deadline:    deadline ? new Date(deadline).toISOString() : null,
+        status:      'pending'
+    };
+
+    try {
+        let res;
+        console.log('Сохранение. editId =', editId);
+
+        if (!isNaN(editId)) {
+            // === РЕДАКТИРОВАНИЕ — сохраняем scheduled_date ===
+            console.log('Загружаем текущую задачу, чтобы сохранить scheduled_date...');
+            const allTasksRes = await fetch('/api/tasks');
+            const allTasks = await allTasksRes.json();
+            const originalTask = allTasks.find(t => t.id === editId);
+
+            if (originalTask && originalTask.scheduled_date) {
+                body.scheduled_date = originalTask.scheduled_date;
+                console.log('Сохраняем scheduled_date:', originalTask.scheduled_date);
+            }
+
+            res = await fetch(`/api/tasks/${editId}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            console.log('Отправлен PUT /api/tasks/' + editId);
+        } else {
+            // === НОВАЯ ЗАДАЧА ===
+            res = await fetch('/api/tasks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            console.log('Отправлен POST /api/tasks');
+        }
+
+        if (res.ok) {
+            const ok = document.getElementById('form-ok');
+            ok.textContent = !isNaN(editId) 
+                ? '✓ Задача обновлена' 
+                : '✓ Задача добавлена — алгоритм расставил её в расписание';
+            ok.style.display = 'block';
+            setTimeout(() => { window.location.href = '/schedule.html'; }, 1200);
+        } else {
+            const data = await res.json().catch(() => ({}));
+            alert(data.error || 'Ошибка сервера');
+        }
+    } catch(e) {
+        console.error(e);
+        alert('Ошибка сети');
+    }
+});
+
+  function resetForm() {
+    document.getElementById('task-form').reset();
+    document.getElementById('preview-title').textContent = 'Название задачи...';
+    document.getElementById('preview-deadline').textContent = '';
+    ['urgency','complexity','motivation'].forEach(n => updateSlider(n, 3));
+    document.querySelectorAll('.form-error').forEach(e => e.classList.remove('show'));
+    document.getElementById('form-ok').style.display = 'none';
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KuSke — Настройки</title>
+
+  <style>
+    section { margin-bottom: 36px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .setting-row { font-family: inherit; }
+    .setting-row .sr-desc { color: var(--text-dim); }
+    .card p { color: var(--text); font-size: 13px; }
+
+    .tg-block {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .tg-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .tg-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .tg-status-dot.connected { background: var(--success); }
+    .tg-link-box {
+      margin-top: 16px;
+      padding: 14px;
+      background: var(--bg-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 12px;
+      display: none;
+    }
+    .tg-link-box.visible { display: block; }
+    .tg-url {
+      font-family: monospace;
+      font-size: 11px;
+      color: var(--q);
+      word-break: break-all;
+      margin: 8px 0;
+    }
+    .tg-timer {
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 6px;
+    }
+  </style>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<nav class="topnav">
+  <a href="schedule.html" class="topnav-brand"><span class="q-mark">Ku</span>Ske</a>
+  <div class="topnav-links">
+    <a href="schedule.html">Расписание</a>
+    <a href="add-task.html">+ Задача</a>
+    <a href="settings.html" class="active">Настройки</a>
+  </div>
+  <div class="topnav-right">
+    <span id="nav-username" style="font-size:12px; color:var(--text-dim);">...</span>
+    <button class="btn btn-sm" onclick="logout()">Выйти</button>
+  </div>
+</nav>
+
+<div class="page">
+
+  <div class="fade-up" style="margin-bottom:28px;">
+    <h1>Настройки</h1>
+    <p style="font-size:12px; color:var(--text-dim); margin-top:6px;">
+      Управление аккаунтом и справка по алгоритму.
+    </p>
+  </div>
+
+  <!-- TELEGRAM -->
+  <section id="section-telegram">
+    <h2>Telegram</h2>
+    <p style="font-size:12px; color:var(--text-dim); margin-bottom:16px;">
+      Подключи Telegram-бота чтобы управлять задачами прямо из мессенджера.
+    </p>
+
+    <div class="card">
+      <div class="card-title">ПОДКЛЮЧЕНИЕ</div>
+
+      <div class="tg-block">
+        <div class="tg-status">
+          <div class="tg-status-dot" id="tg-dot"></div>
+          <span id="tg-status-text" style="color:var(--text-dim);">Проверяем статус...</span>
+        </div>
+        <button class="btn btn-primary btn-sm" id="tg-connect-btn" onclick="connectTelegram()" style="display:none;">
+          Подключить Telegram
+        </button>
+        <button class="btn btn-sm" id="tg-reconnect-btn" onclick="connectTelegram()" style="display:none;">
+          Переподключить
+        </button>
+        <button class="btn btn-sm" onclick="disconnectTelegram()" style="margin-left:12px;">
+          Отключить Telegram
+        </button>
+      </div>
+
+      <div class="tg-link-box" id="tg-link-box">
+        <div style="font-weight:600; margin-bottom:4px;">Ссылка для подключения:</div>
+        <div class="tg-url" id="tg-url"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button class="btn btn-primary btn-sm" id="tg-open-btn" onclick="openTelegramLink()">
+            Открыть бота
+          </button>
+          <button class="btn btn-sm" onclick="copyTelegramLink()">
+            Скопировать ссылку
+          </button>
+        </div>
+        <div class="tg-timer" id="tg-timer"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px;">
+      <div class="card-title">КОМАНДЫ БОТА</div>
+      <div style="font-size:12px; line-height:2; color:var(--text-dim);">
+        <code style="color:var(--text-hi);">/schedule</code> — показать расписание на неделю<br/>
+        <code style="color:var(--text-hi);">/add</code> — добавить новую задачу через диалог<br/>
+        <code style="color:var(--text-hi);">/done</code> — отметить задачу выполненной<br/>
+        <code style="color:var(--text-hi);">/delete</code> — удалить задачу
+      </div>
+    </div>
+  </section>
+
+  <hr class="divider" />
+
+  <!-- ALGO DESCRIPTION -->
+  <section id="section-algo">
+    <h2>Как работает алгоритм</h2>
+    <p>
+      Алгоритм <strong>детерминированный</strong> — без ML, без магии.
+      <em>Каждый шаг объясним.</em>
+    </p>
+
+    <div class="card">
+      <div class="card-title">ФОРМУЛА SCORE</div>
+      <code style="background:none; border:none; padding:0; font-size:12px; color:var(--text-hi); line-height:2;">
+        score = urgency × 2<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;+ (14 − days_to_deadline)<br/>
+        &nbsp;&nbsp;&nbsp;&nbsp;+ complexity × 0.5
+      </code>
+      <hr class="divider" style="margin:12px 0;" />
+      <p style="font-size:12px; color:var(--text-dim);">
+        Чем выше score — тем раньше задача ставится в расписание.
+        Мотивация влияет не на порядок, а на <em>соседство</em>: алгоритм чередует
+        низкую мотивацию с высокой в один день.
+      </p>
+    </div>
+
+    <h3>Правила расстановки</h3>
+    <ol class="styled">
+      <li>Задачи сортируются по score (убывание)</li>
+      <li>Каждая задача помещается в день с минимальной текущей нагрузкой</li>
+      <li>Горизонт планирования — <strong>21 день</strong></li>
+      <li>Текущая неделя защищена от пересчёта — расписание стабильно</li>
+      <li>Задачи перемещённые вручную не трогаются алгоритмом</li>
+      <li>Выполненные задачи автоматически удаляются через <strong>14 дней</strong></li>
+    </ol>
+  </section>
+
+</div>
+
+<script>
+  let telegramLinkUrl = '';
+  let timerInterval = null;
+
+  (async function init() {
+    try {
+      const res = await fetch('/api/me');
+      if (res.status === 401) {
+        window.location.href = '/login.html';
+        return;
+      }
+      const user = await res.json();
+      document.getElementById('nav-username').textContent = user.username;
+
+      if (user.telegram_chat_id) {
+        setTelegramStatus(true);
+      } else {
+        setTelegramStatus(false);
+      }
+    } catch(e) {
+      window.location.href = '/login.html';
+    }
+  })();
+
+  function setTelegramStatus(connected) {
+    const dot = document.getElementById('tg-dot');
+    const text = document.getElementById('tg-status-text');
+    const connectBtn = document.getElementById('tg-connect-btn');
+    const reconnectBtn = document.getElementById('tg-reconnect-btn');
+    const disconnectBtn = document.getElementById('tg-disconnect-btn'); 
+
+    if (connected) {
+      dot.classList.add('connected');
+      text.textContent = 'Telegram подключён';
+      text.style.color = 'var(--success)';
+      
+      reconnectBtn.style.display = 'inline-flex';
+      connectBtn.style.display = 'none';
+      if (disconnectBtn) disconnectBtn.style.display = 'inline-flex';  
+    } else {
+      dot.classList.remove('connected');
+      text.textContent = 'Telegram не подключён';
+      text.style.color = 'var(--text-dim)';
+      
+      connectBtn.style.display = 'inline-flex';
+      reconnectBtn.style.display = 'none';
+      if (disconnectBtn) disconnectBtn.style.display = 'none';      
+    }
+}
+
+  async function connectTelegram() {
+    try {
+      const res = await fetch('/api/telegram/link', { method: 'POST' });
+      if (!res.ok) {
+        alert('Ошибка генерации ссылки');
+        return;
+      }
+      const data = await res.json();
+      telegramLinkUrl = data.url;
+
+      document.getElementById('tg-url').textContent = data.url;
+      document.getElementById('tg-link-box').classList.add('visible');
+
+      startTimer(10 * 60);
+    } catch(e) {
+      alert('Ошибка сети');
+    }
+  }
+
+  function openTelegramLink() {
+    if (telegramLinkUrl) {
+      window.open(telegramLinkUrl, '_blank');
+    }
+  }
+
+  function copyTelegramLink() {
+    if (telegramLinkUrl) {
+      navigator.clipboard.writeText(telegramLinkUrl).then(() => {
+        const btn = event.target;
+        btn.textContent = '✓ Скопировано';
+        setTimeout(() => btn.textContent = 'Скопировать ссылку', 2000);
+      });
+    }
+  }
+
+  function startTimer(seconds) {
+    if (timerInterval) clearInterval(timerInterval);
+    const timerEl = document.getElementById('tg-timer');
+
+    function update() {
+      const m = Math.floor(seconds / 60);
+      const s = seconds % 60;
+      timerEl.textContent = `Ссылка действительна ещё ${m}:${String(s).padStart(2, '0')}`;
+      if (seconds <= 0) {
+        clearInterval(timerInterval);
+        timerEl.textContent = '⚠️ Ссылка устарела. Сгенерируй новую.';
+        timerEl.style.color = 'var(--danger)';
+      }
+      seconds--;
+    }
+
+    update();
+    timerInterval = setInterval(update, 1000);
+  }
+
+  async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    window.location.href = '/login.html';
+  }
+
+  function saveSettings() {
+    const ok = document.getElementById('settings-ok');
+    ok.style.display = 'inline';
+    setTimeout(() => ok.style.display = 'none', 2000);
+  }
+
+  function resetSettings() {
+    document.getElementById('s-max-load').value = '15';
+  }
+
+  async function disconnectTelegram() {
+  if (!confirm('Отключить Telegram от этого аккаунта?')) return;
+
+  try {
+    const res = await fetch('/api/telegram/disconnect', { method: 'POST' });
+    if (!res.ok) throw new Error('Ошибка отключения');
+    
+    // Перезагружаем статус
+    location.reload();
+  } catch(e) {
+    alert('Не удалось отключить Telegram');
+  }
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,41 @@
+name: Deploy KuSke
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: kuske-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, Linux, ARM64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Test
+        run: docker run --rm -v "$PWD":/src -w /src golang:1.25-alpine sh -c "go test ./..."
+
+      - name: Create runtime env
+        run: |
+          cat > .env <<EOF
+          JWT_SECRET=${{ secrets.JWT_SECRET }}
+          TELEGRAM_TOKEN=${{ secrets.TELEGRAM_TOKEN }}
+          BOT_USERNAME=${{ secrets.BOT_USERNAME }}
+          INTERNAL_API_TOKEN=${{ secrets.INTERNAL_API_TOKEN }}
+          ADMIN_TELEGRAM_CHAT_ID=${{ secrets.ADMIN_TELEGRAM_CHAT_ID }}
+          EOF
+
+      - name: Deploy
+        run: docker compose up -d --build --remove-orphans
+
+      - name: Show services
+        run: docker compose ps
+
+      - name: Prune old images
+        run: docker image prune -f

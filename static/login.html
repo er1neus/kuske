@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Q.schedule — Вход</title>
+
+  <!-- Style in <head> (Lab 2.1) -->
+  <style>
+    /* Tag selector (Lab 2.3) */
+    form { width: 100%; }
+
+    /* Class selector (Lab 2.3) */
+    .auth-card .form-group { margin-bottom: 18px; }
+
+    /* Cascading: .auth-card input inherits font from body, color overridden (Lab 2.4) */
+    .auth-card input { color: var(--text-hi); }
+
+    /* :valid / :invalid / :required / :optional (Lab 2) */
+    .form-group input:required:valid:not(:placeholder-shown) {
+      border-color: var(--success);
+    }
+    .form-group input:required:invalid:not(:placeholder-shown) {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(255,107,107,0.12);
+    }
+    .form-group input:optional { border-style: dashed; }
+    .form-group input:optional:focus { border-style: solid; }
+
+    /* CSS animation: logo glitch on load (Lab 2.6) */
+    @keyframes glitch {
+      0%   { clip-path: inset(0 0 98% 0); transform: translateX(-2px); }
+      10%  { clip-path: inset(30% 0 50% 0); transform: translateX(2px); }
+      20%  { clip-path: inset(70% 0 10% 0); transform: translateX(-1px); }
+      30%  { clip-path: inset(10% 0 80% 0); transform: translateX(1px); }
+      40%  { clip-path: inset(0 0 0 0); transform: translateX(0); }
+      100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .auth-card { animation: fadeIn 0.4s ease both; }
+
+    .logo-glitch {
+      position: relative;
+      display: inline-block;
+    }
+
+    .logo-glitch::after {
+      content: attr(data-text);
+      position: absolute;
+      left: 0; top: 0;
+      color: var(--q);
+      animation: glitch 3s infinite 1s;
+      opacity: 0.6;
+    }
+
+    /* CSS transition on tab switch (Lab 2.6) */
+    .auth-form-pane {
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .auth-form-pane.hidden {
+      display: none;
+    }
+  </style>
+
+  <!-- External stylesheet (Lab 2.1) -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="auth-wrap">
+  <div class="auth-card">
+
+    <!-- Logo -->
+    <div class="auth-logo">
+      <!-- h1 (Lab 1.1) -->
+      <div class="logo-q logo-glitch" data-text="Ku">Ku</div>
+      <div class="logo-sub">SKE — КUSKE</div>
+      <!-- p (Lab 1.2) -->
+      <p style="font-size:11px; color:var(--text-dim); margin-top:8px; margin-bottom:0;">
+        <!-- em + strong (Lab 1.3) -->
+        Планировщик без <em>выгорания</em>.<br/><!-- Lab 1.4 -->
+        <strong>Алгоритм</strong>, не магия.
+      </p>
+    </div>
+
+    <!-- Tabs -->
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login" onclick="switchTab('login')">Войти</button>
+      <button class="auth-tab" id="tab-reg" onclick="switchTab('register')">Регистрация</button>
+    </div>
+
+    <!-- ===== LOGIN FORM (Lab 2 — тег form) ===== -->
+    <div id="pane-login" class="auth-form-pane">
+      <form id="login-form" novalidate>
+
+        <!-- h2 (Lab 1.1) -->
+        <h2 style="font-size:0.85rem; color:var(--text-dim); margin-bottom:16px; margin-top:0;">
+          Введи данные для входа
+        </h2>
+
+        <div class="form-group">
+          <label for="l-login">
+            Логин <span class="required-mark">*</span>
+          </label>
+          <!-- inline style (Lab 2.1 первый тип) -->
+          <input
+            type="text"
+            id="l-login"
+            name="login"
+            placeholder="username"
+            required
+            minlength="3"
+            autocomplete="username"
+            style="letter-spacing: 0.04em;"
+          />
+          <div class="form-error" id="err-l-login">Логин: минимум 3 символа</div>
+        </div>
+
+        <div class="form-group">
+          <label for="l-pass">Пароль <span class="required-mark">*</span></label>
+          <input
+            type="password"
+            id="l-pass"
+            name="password"
+            placeholder="••••••••"
+            required
+            minlength="6"
+            autocomplete="current-password"
+          />
+          <div class="form-error" id="err-l-pass">Пароль: минимум 6 символов</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; margin-top:4px;">
+          Войти
+        </button>
+
+        <div id="login-err" style="display:none; margin-top:12px; font-size:11px; color:var(--danger); text-align:center;">
+          Неверный логин или пароль
+        </div>
+      </form>
+    </div>
+
+    <!-- ===== REGISTER FORM (Lab 2) ===== -->
+    <div id="pane-register" class="auth-form-pane hidden">
+      <form id="reg-form" novalidate>
+
+        <h2 style="font-size:0.85rem; color:var(--text-dim); margin-bottom:16px; margin-top:0;">
+          Создать аккаунт
+        </h2>
+
+        <!-- Email -->
+        <div class="form-group">
+          <label for="r-email">
+            Email <span class="required-mark">*</span>
+          </label>
+          <input
+            type="email"
+            id="r-email"
+            name="email"
+            placeholder="user@example.com"
+            required
+            autocomplete="email"
+          />
+          <div class="form-error" id="err-r-email">Некорректный email</div>
+        </div>
+
+        <!-- Phone (mask, optional) -->
+        <div class="form-group">
+          <label for="r-phone">
+            Телефон <span class="optional-mark">(опционально)</span>
+          </label>
+          <input
+            type="tel"
+            id="r-phone"
+            name="phone"
+            placeholder="+7 (___) ___-__-__"
+            maxlength="18"
+          />
+          <div class="form-hint">Формат: +7 (XXX) XXX-XX-XX</div>
+          <div class="form-error" id="err-r-phone">Введи телефон по маске</div>
+        </div>
+
+        <!-- h4 (Lab 1.1) -->
+        <h4 style="font-size:11px; color:var(--text-dim); margin-bottom:12px; margin-top:4px;">Аккаунт</h4>
+
+        <!-- Login (min 3 chars) -->
+        <div class="form-group">
+          <label for="r-login">
+            Логин <span class="required-mark">*</span>
+          </label>
+          <input
+            type="text"
+            id="r-login"
+            name="username"
+            placeholder="от 3 до 20 символов"
+            required
+            minlength="3"
+            maxlength="20"
+            autocomplete="username"
+          />
+          <div class="form-hint">Буквы, цифры, _ (без пробелов)</div>
+          <div class="form-error" id="err-r-login">Логин: 3–20 символов, только буквы/цифры/_</div>
+        </div>
+
+        <!-- Password (min 6) -->
+        <div class="form-group">
+          <label for="r-pass">
+            Пароль <span class="required-mark">*</span>
+          </label>
+          <input
+            type="password"
+            id="r-pass"
+            name="password"
+            placeholder="минимум 6 символов"
+            required
+            minlength="6"
+            autocomplete="new-password"
+          />
+          <div class="form-hint">Минимум 6 символов</div>
+          <div class="form-error" id="err-r-pass">Пароль: минимум 6 символов</div>
+        </div>
+
+        <!-- Password confirm -->
+        <div class="form-group">
+          <label for="r-pass2">
+            Подтверди пароль <span class="required-mark">*</span>
+          </label>
+          <input
+            type="password"
+            id="r-pass2"
+            name="password2"
+            placeholder="••••••••"
+            required
+            autocomplete="new-password"
+          />
+          <div class="form-error" id="err-r-pass2">Пароли не совпадают</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">
+          Создать аккаунт
+        </button>
+
+        <div id="reg-ok" style="display:none; margin-top:12px; font-size:11px; color:var(--success); text-align:center;">
+          ✓ Аккаунт создан — перенаправление...
+        </div>
+      </form>
+    </div>
+
+    <hr class="divider" style="margin: 20px 0 14px;" />
+
+    <!-- h5, h6 (Lab 1.1) -->
+    <h5 style="text-align:center;">Q.schedule</h5>
+    <h6 style="text-align:center; margin-top:2px;">ЧАСТЬ ЭКОСИСТЕМЫ Q · ТОЛЬКО ДЛЯ ЛИЧНОГО ИСПОЛЬЗОВАНИЯ</h6>
+
+    <!-- Anchor to main page (Lab 1.7) -->
+    <p style="text-align:center; margin-top:10px; font-size:11px;">
+      <a href="schedule.html">→ Войти без авторизации (dev mode)</a>
+    </p>
+
+    <!-- Unordered list (Lab 1.5) -->
+    <ul class="styled" style="margin-top:12px; font-size:11px;">
+      <li>Данные хранятся только на твоём сервере</li>
+      <li>Никаких внешних аналитик и трекеров</li>
+    </ul>
+
+    <!-- Ordered list (Lab 1.5) -->
+    <h5 style="margin-top:12px;">Начало работы:</h5>
+    <ol class="styled" style="font-size:11px;">
+      <li>Войди или создай аккаунт</li>
+      <li>Добавь первую задачу</li>
+      <li>Алгоритм построит расписание</li>
+    </ol>
+  </div>
+</div>
+
+<!-- JS (Lab 2 — JS validation, DOM) -->
+<script>
+  // ---- Tab switch ----
+  function switchTab(tab) {
+    document.getElementById('pane-login').classList.toggle('hidden', tab !== 'login');
+    document.getElementById('pane-register').classList.toggle('hidden', tab !== 'register');
+    document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+    document.getElementById('tab-reg').classList.toggle('active', tab === 'register');
+  }
+
+  // ---- Validation helpers ----
+
+  // Name: letters only, each word starts with exactly one capital (Lab 2 mask)
+  function validateName(val) {
+    const words = val.trim().split(/\s+/);
+    return words.length >= 1 && words.every(w => /^[А-ЯЁA-Z][а-яёa-z]+$/.test(w));
+  }
+
+  // Login: letters, digits, underscore, 3–20 chars
+  function validateUsername(val) {
+    return /^[a-zA-Z0-9_]{3,20}$/.test(val);
+  }
+
+  // Email
+  function validateEmail(val) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+  }
+
+  // Phone mask: +7 (XXX) XXX-XX-XX (Lab 2)
+  function applyPhoneMask(input) {
+    let v = input.value.replace(/\D/g, '');
+    if (v.startsWith('8')) v = '7' + v.slice(1);
+    if (!v.startsWith('7')) v = '7' + v;
+    v = v.slice(0, 11);
+    let m = '';
+    if (v.length >= 1)  m  = '+7';
+    if (v.length >= 2)  m += ' (' + v.slice(1, 4);
+    if (v.length >= 5)  m += ') ' + v.slice(4, 7);
+    if (v.length >= 8)  m += '-' + v.slice(7, 9);
+    if (v.length >= 10) m += '-' + v.slice(9, 11);
+    input.value = m;
+  }
+
+  function validatePhone(val) {
+    if (!val) return true;
+    return /^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/.test(val);
+  }
+
+  function showErr(id, show) {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('show', show);
+  }
+
+  // ---- Login form validation ----
+  function validateLogin() {
+    let ok = true;
+    const login = document.getElementById('l-login').value.trim();
+    const loginOk = login.length >= 3;
+    showErr('err-l-login', !loginOk);
+    if (!loginOk) ok = false;
+
+    const pass = document.getElementById('l-pass').value;
+    const passOk = pass.length >= 6;
+    showErr('err-l-pass', !passOk);
+    if (!passOk) ok = false;
+
+    return ok;
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    if (!validateLogin()) return;
+
+    const username = document.getElementById('l-login').value.trim();
+    const password = document.getElementById('l-pass').value;
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+
+      if (res.ok) {
+        window.location.href = '/schedule.html';
+      } else {
+        document.getElementById('login-err').style.display = 'block';
+      }
+    } catch(e) {
+      document.getElementById('login-err').style.display = 'block';
+    }
+});
+
+  ['l-login','l-pass'].forEach(id => {
+    document.getElementById(id).addEventListener('blur', validateLogin);
+  });
+
+  // ---- Register form validation ----
+  function validateReg() {
+    let ok = true;
+
+    const email = document.getElementById('r-email').value;
+    const emailOk = validateEmail(email);
+    showErr('err-r-email', !emailOk);
+    if (!emailOk) ok = false;
+
+    const phone = document.getElementById('r-phone').value;
+    const phoneOk = validatePhone(phone);
+    showErr('err-r-phone', !phoneOk);
+    if (!phoneOk) ok = false;
+
+    const uname = document.getElementById('r-login').value.trim();
+    const unameOk = validateUsername(uname);
+    showErr('err-r-login', !unameOk);
+    if (!unameOk) ok = false;
+
+    const pass = document.getElementById('r-pass').value;
+    const passOk = pass.length >= 6;
+    showErr('err-r-pass', !passOk);
+    if (!passOk) ok = false;
+
+    const pass2 = document.getElementById('r-pass2').value;
+    const pass2Ok = pass2 === pass && pass.length >= 6;
+    showErr('err-r-pass2', !pass2Ok);
+    if (!pass2Ok) ok = false;
+
+    return ok;
+  }
+
+  document.getElementById('reg-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    if (!validateReg()) return;
+
+    const username = document.getElementById('r-login').value.trim();
+    const email    = document.getElementById('r-email').value.trim();
+    const phone    = document.getElementById('r-phone').value.trim();
+    const password = document.getElementById('r-pass').value;
+
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, email, phone, password }),
+      });
+
+      if (res.ok) {
+        const ok = document.getElementById('reg-ok');
+        ok.style.display = 'block';
+        setTimeout(() => { window.location.href = '/login.html'; }, 1400);
+      } else {
+        const data = await res.json();
+        alert(data.error || 'Ошибка регистрации');
+      }
+    } catch(e) {
+      alert('Ошибка сети');
+    }
+});
+
+  ['r-email','r-login','r-pass','r-pass2'].forEach(id => {
+    document.getElementById(id).addEventListener('blur', validateReg);
+  });
+
+  // Phone mask
+  document.getElementById('r-phone').addEventListener('input', function() {
+    applyPhoneMask(this);
+  });
+</script>
+
+</body>
+</html>
