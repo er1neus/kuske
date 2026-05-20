@@ -29,6 +29,7 @@ jobs:
           BOT_USERNAME=${{ secrets.BOT_USERNAME }}
           INTERNAL_API_TOKEN=${{ secrets.INTERNAL_API_TOKEN }}
           ADMIN_TELEGRAM_CHAT_ID=${{ secrets.ADMIN_TELEGRAM_CHAT_ID }}
+          BOT_OUTBOUND_PROXY=${{ secrets.BOT_OUTBOUND_PROXY }}
           EOF
 
       - name: Deploy

@@ -68,6 +68,12 @@ services:
       API_BASE_URL: "http://api:8080"
       INTERNAL_API_TOKEN: "${INTERNAL_API_TOKEN:-dev-internal-token}"
       ADMIN_TELEGRAM_CHAT_ID: "${ADMIN_TELEGRAM_CHAT_ID:-}"
+      HTTP_PROXY: "${BOT_OUTBOUND_PROXY:-}"
+      HTTPS_PROXY: "${BOT_OUTBOUND_PROXY:-}"
+      ALL_PROXY: "${BOT_OUTBOUND_PROXY:-}"
+      NO_PROXY: "api,postgres,frontend,localhost,127.0.0.1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       api:
         condition: service_healthy
