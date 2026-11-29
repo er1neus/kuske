@@ -23,7 +23,7 @@ type AppSettingsRepository interface {
 }
 
 type TaskRepository interface {
-	Create(ctx context.Context, task *domain.Task) error
+	CreateWithSchedule(ctx context.Context, task *domain.Task, rescheduled []domain.Task) error
 	GetAllByUserID(ctx context.Context, userID int64) ([]domain.Task, error)
 	GetByID(ctx context.Context, id, userID int64) (*domain.Task, error)
 	Update(ctx context.Context, task *domain.Task) error

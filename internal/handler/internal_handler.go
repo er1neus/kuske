@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"kuske/internal/domain"
@@ -32,7 +32,6 @@ func NewInternalHandler(userRepo port.UserRepository, taskRepo port.TaskReposito
 type internalUserResponse struct {
 	ID               int64      `json:"id"`
 	Username         string     `json:"username"`
-	FullName         string     `json:"full_name"`
 	Email            string     `json:"email"`
 	Phone            string     `json:"phone"`
 	TelegramChatID   *int64     `json:"telegram_chat_id"`
@@ -49,15 +48,10 @@ type registrationSettingResponse struct {
 	Enabled bool `json:"enabled"`
 }
 
-type setRegistrationSettingRequest struct {
-	Enabled *bool `json:"enabled" binding:"required"`
-}
-
 func newInternalUserResponse(user *domain.User) internalUserResponse {
 	return internalUserResponse{
 		ID:               user.ID,
 		Username:         user.Username,
-		FullName:         user.FullName,
 		Email:            user.Email,
 		Phone:            user.Phone,
 		TelegramChatID:   user.TelegramChatID,
@@ -107,7 +101,7 @@ func (h *InternalHandler) SaveTelegramChatID(c *gin.Context) {
 	}
 
 	if err := h.userRepo.SaveTelegramChatID(c.Request.Context(), userID, req.ChatID); err != nil {
-		if strings.Contains(err.Error(), "telegram_chat_id_already_used") {
+		if errors.Is(err, port.ErrTelegramChatIDAlreadyInUse) {
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
@@ -164,6 +158,10 @@ func (h *InternalHandler) CreateTask(c *gin.Context) {
 
 	task, err := h.taskSvc.Create(c.Request.Context(), userID, req)
 	if err != nil {
+		if errors.Is(err, port.ErrInvalidTask) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -187,6 +185,36 @@ func (h *InternalHandler) UpdateTask(c *gin.Context) {
 
 	task, err := h.taskSvc.Update(c.Request.Context(), userID, req)
 	if err != nil {
+		if errors.Is(err, port.ErrInvalidTask) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	middleware.GlobalBroadcaster.SendUpdate()
+	c.JSON(http.StatusOK, task)
+}
+
+func (h *InternalHandler) PatchTask(c *gin.Context) {
+	id, userID, ok := parseTaskRouteParams(c)
+	if !ok {
+		return
+	}
+
+	var req port.PatchTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	task, err := h.taskSvc.Patch(c.Request.Context(), userID, id, req)
+	if err != nil {
+		if errors.Is(err, port.ErrInvalidTask) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -223,26 +251,6 @@ func (h *InternalHandler) GetRegistrationSetting(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, registrationSettingResponse{Enabled: enabled})
-}
-
-func (h *InternalHandler) SetRegistrationSetting(c *gin.Context) {
-	if h.settingsSvc == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "settings service unavailable"})
-		return
-	}
-
-	var req setRegistrationSettingRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	if err := h.settingsSvc.SetRegistrationEnabled(c.Request.Context(), *req.Enabled); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, registrationSettingResponse{Enabled: *req.Enabled})
 }
 
 func (h *InternalHandler) ToggleRegistrationSetting(c *gin.Context) {

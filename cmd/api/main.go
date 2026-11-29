@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"kuske/config"
 	"kuske/internal/app"
@@ -10,18 +12,18 @@ import (
 	"kuske/internal/repo"
 	"kuske/internal/service"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/jmoiron/sqlx"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
 func main() {
 	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr})
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	cfg := config.LoadAPI()
 
-	db, err := sqlx.Connect("pgx", cfg.DatabaseURL)
+	db, err := repo.OpenPostgres(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to connect to database")
 	}
@@ -40,12 +42,12 @@ func main() {
 	authHandler := handler.NewAuthHandler(userSvc, settingsSvc, cfg.JWTSecret)
 	internalHandler := handler.NewInternalHandler(userRepo, taskRepo, taskSvc, settingsSvc)
 
-	go taskSvc.StartAutoCleanup(context.Background())
+	go taskSvc.StartAutoCleanup(ctx)
 
 	r := app.NewRouter(cfg, authHandler, taskHandler, internalHandler)
 
 	log.Info().Str("addr", cfg.Addr).Msg("API service starting")
-	if err := r.Run(cfg.Addr); err != nil {
-		log.Fatal().Err(err).Msg("API service failed")
+	if err := app.RunHTTPServer(ctx, cfg.Addr, r); err != nil {
+		log.Error().Err(err).Msg("API service failed")
 	}
 }

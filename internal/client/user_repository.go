@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,8 +10,6 @@ import (
 	"kuske/internal/domain"
 )
 
-var errUnsupported = errors.New("operation is not supported by internal API client")
-
 type UserRepository struct {
 	api *API
 }
@@ -20,29 +17,12 @@ type UserRepository struct {
 type internalUserResponse struct {
 	ID               int64      `json:"id"`
 	Username         string     `json:"username"`
-	FullName         string     `json:"full_name"`
 	Email            string     `json:"email"`
 	Phone            string     `json:"phone"`
 	TelegramChatID   *int64     `json:"telegram_chat_id"`
 	TelegramToken    *string    `json:"telegram_token"`
 	TelegramTokenExp *time.Time `json:"telegram_token_exp"`
 	CreatedAt        time.Time  `json:"created_at"`
-}
-
-func (r *UserRepository) Create(ctx context.Context, user *domain.User) error {
-	return errUnsupported
-}
-
-func (r *UserRepository) GetByUsername(ctx context.Context, username string) (*domain.User, error) {
-	return nil, errUnsupported
-}
-
-func (r *UserRepository) GetByID(ctx context.Context, id int64) (*domain.User, error) {
-	return nil, errUnsupported
-}
-
-func (r *UserRepository) SaveTelegramToken(ctx context.Context, userID int64, token string, exp time.Time) error {
-	return errUnsupported
 }
 
 func (r *UserRepository) GetByTelegramToken(ctx context.Context, token string) (*domain.User, error) {
@@ -68,15 +48,10 @@ func (r *UserRepository) GetByTelegramChatID(ctx context.Context, chatID int64) 
 	return res.toDomain(), nil
 }
 
-func (r *UserRepository) ClearTelegramChatID(ctx context.Context, userID int64) error {
-	return errUnsupported
-}
-
 func (u internalUserResponse) toDomain() *domain.User {
 	return &domain.User{
 		ID:               u.ID,
 		Username:         u.Username,
-		FullName:         u.FullName,
 		Email:            u.Email,
 		Phone:            u.Phone,
 		TelegramChatID:   u.TelegramChatID,

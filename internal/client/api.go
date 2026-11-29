@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"kuske/internal/port"
 )
 
 type API struct {
@@ -70,7 +72,11 @@ func (c *API) do(ctx context.Context, method, path string, in, out any, expected
 
 	if !statusExpected(res.StatusCode, expected) {
 		payload, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return fmt.Errorf("internal api %s %s: status %d: %s", method, path, res.StatusCode, strings.TrimSpace(string(payload)))
+		err := fmt.Errorf("internal api %s %s: status %d: %s", method, path, res.StatusCode, strings.TrimSpace(string(payload)))
+		if res.StatusCode == http.StatusNotFound {
+			return fmt.Errorf("%w: %v", port.ErrNotFound, err)
+		}
+		return err
 	}
 
 	if out == nil {

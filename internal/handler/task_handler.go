@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"kuske/internal/handler/middleware"
 	"kuske/internal/port"
 	"net/http"
@@ -18,7 +19,7 @@ func NewTaskHandler(taskSvc port.TaskService) *TaskHandler {
 }
 
 func (h *TaskHandler) List(c *gin.Context) {
-	userID := int64(c.MustGet("userID").(float64))
+	userID := c.MustGet("userID").(int64)
 	tasks, err := h.taskSvc.List(c.Request.Context(), userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -28,7 +29,7 @@ func (h *TaskHandler) List(c *gin.Context) {
 }
 
 func (h *TaskHandler) Create(c *gin.Context) {
-	userID := int64(c.MustGet("userID").(float64))
+	userID := c.MustGet("userID").(int64)
 
 	var req port.CreateTaskRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -38,6 +39,10 @@ func (h *TaskHandler) Create(c *gin.Context) {
 
 	task, err := h.taskSvc.Create(c.Request.Context(), userID, req)
 	if err != nil {
+		if errors.Is(err, port.ErrInvalidTask) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -47,7 +52,7 @@ func (h *TaskHandler) Create(c *gin.Context) {
 }
 
 func (h *TaskHandler) Update(c *gin.Context) {
-	userID := int64(c.MustGet("userID").(float64))
+	userID := c.MustGet("userID").(int64)
 
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -64,6 +69,39 @@ func (h *TaskHandler) Update(c *gin.Context) {
 
 	task, err := h.taskSvc.Update(c.Request.Context(), userID, req)
 	if err != nil {
+		if errors.Is(err, port.ErrInvalidTask) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	middleware.GlobalBroadcaster.SendUpdate()
+	c.JSON(http.StatusOK, task)
+}
+
+func (h *TaskHandler) Patch(c *gin.Context) {
+	userID := c.MustGet("userID").(int64)
+
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		return
+	}
+
+	var req port.PatchTaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	task, err := h.taskSvc.Patch(c.Request.Context(), userID, id, req)
+	if err != nil {
+		if errors.Is(err, port.ErrInvalidTask) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
@@ -73,7 +111,7 @@ func (h *TaskHandler) Update(c *gin.Context) {
 }
 
 func (h *TaskHandler) Delete(c *gin.Context) {
-	userID := int64(c.MustGet("userID").(float64))
+	userID := c.MustGet("userID").(int64)
 
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {

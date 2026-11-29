@@ -3,308 +3,255 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KuSke — Настройки</title>
-
-  <style>
-    section { margin-bottom: 36px; }
-    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-    .setting-row { font-family: inherit; }
-    .setting-row .sr-desc { color: var(--text-dim); }
-    .card p { color: var(--text); font-size: 13px; }
-
-    .tg-block {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-    .tg-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 13px;
-    }
-    .tg-status-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--text-dim);
-      flex-shrink: 0;
-    }
-    .tg-status-dot.connected { background: var(--success); }
-    .tg-link-box {
-      margin-top: 16px;
-      padding: 14px;
-      background: var(--bg-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      font-size: 12px;
-      display: none;
-    }
-    .tg-link-box.visible { display: block; }
-    .tg-url {
-      font-family: monospace;
-      font-size: 11px;
-      color: var(--q);
-      word-break: break-all;
-      margin: 8px 0;
-    }
-    .tg-timer {
-      font-size: 10px;
-      color: var(--text-dim);
-      margin-top: 6px;
-    }
-  </style>
-
-  <link rel="stylesheet" href="style.css" />
+  <title>Настройки</title>
+  <link rel="icon" href="favicon.ico?v=1" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1" />
+  <script src="preferences.js"></script>
+  <link rel="stylesheet" href="style.css?v=20261128-4" />
 </head>
 <body>
 
 <nav class="topnav">
-  <a href="schedule.html" class="topnav-brand"><span class="q-mark">Ku</span>Ske</a>
+  <a href="schedule.html" class="topnav-brand"><span class="q-mark">Ku</span>ske</a>
   <div class="topnav-links">
-    <a href="schedule.html">Расписание</a>
-    <a href="add-task.html">+ Задача</a>
-    <a href="settings.html" class="active">Настройки</a>
+    <a href="schedule.html" data-ru="Расписание" data-en="Schedule">Расписание</a>
+    <a href="add-task.html" data-ru="+ Задача" data-en="+ Task">+ Задача</a>
+    <a href="settings.html" class="active" data-ru="Настройки" data-en="Settings">Настройки</a>
   </div>
   <div class="topnav-right">
-    <span id="nav-username" style="font-size:12px; color:var(--text-dim);">...</span>
-    <button class="btn btn-sm" onclick="logout()">Выйти</button>
+    <span id="nav-username">...</span>
+    <button class="btn btn-sm" type="button" onclick="logout()" data-ru="Выйти" data-en="Sign out">Выйти</button>
   </div>
 </nav>
 
-<div class="page">
+<main class="page settings-page">
+  <header class="settings-heading fade-up">
+    <h1 data-ru="Настройки" data-en="Settings">Настройки</h1>
+  </header>
 
-  <div class="fade-up" style="margin-bottom:28px;">
-    <h1>Настройки</h1>
-    <p style="font-size:12px; color:var(--text-dim); margin-top:6px;">
-      Управление аккаунтом и справка по алгоритму.
-    </p>
-  </div>
+  <section class="settings-section" aria-labelledby="language-heading">
+    <h2 id="language-heading" data-ru="Язык" data-en="Language">Язык</h2>
+    <div class="card preference-row">
+      <div>
+        <strong data-ru="Язык интерфейса" data-en="Interface language">Язык интерфейса</strong>
+        <p data-ru="Изменение применяется сразу и сохраняется в этом браузере." data-en="The change applies immediately and is saved in this browser.">Изменение применяется сразу и сохраняется в этом браузере.</p>
+      </div>
+      <select id="language-select" class="preference-select" onchange="changeLanguage(this.value)">
+        <option value="ru">Русский</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+  </section>
 
-  <!-- TELEGRAM -->
-  <section id="section-telegram">
-    <h2>Telegram</h2>
-    <p style="font-size:12px; color:var(--text-dim); margin-bottom:16px;">
-      Подключи Telegram-бота чтобы управлять задачами прямо из мессенджера.
-    </p>
+  <section class="settings-section" aria-labelledby="telegram-heading">
+    <h2 id="telegram-heading">Telegram</h2>
+    <p class="section-description" data-ru="Подключите бота, чтобы просматривать расписание и управлять задачами из Telegram." data-en="Connect the bot to view the schedule and manage tasks from Telegram.">Подключите бота, чтобы просматривать расписание и управлять задачами из Telegram.</p>
 
     <div class="card">
-      <div class="card-title">ПОДКЛЮЧЕНИЕ</div>
-
       <div class="tg-block">
         <div class="tg-status">
-          <div class="tg-status-dot" id="tg-dot"></div>
-          <span id="tg-status-text" style="color:var(--text-dim);">Проверяем статус...</span>
+          <span class="tg-status-dot" id="tg-dot"></span>
+          <span id="tg-status-text" data-ru="Проверяем статус…" data-en="Checking status…">Проверяем статус…</span>
         </div>
-        <button class="btn btn-primary btn-sm" id="tg-connect-btn" onclick="connectTelegram()" style="display:none;">
-          Подключить Telegram
-        </button>
-        <button class="btn btn-sm" id="tg-reconnect-btn" onclick="connectTelegram()" style="display:none;">
-          Переподключить
-        </button>
-        <button class="btn btn-sm" onclick="disconnectTelegram()" style="margin-left:12px;">
-          Отключить Telegram
-        </button>
+        <div class="tg-actions">
+          <button class="btn btn-primary btn-sm" id="tg-connect-btn" type="button" onclick="connectTelegram()" hidden data-ru="Подключить Telegram" data-en="Connect Telegram">Подключить Telegram</button>
+          <button class="btn btn-sm" id="tg-reconnect-btn" type="button" onclick="connectTelegram()" hidden data-ru="Новая ссылка" data-en="New link">Новая ссылка</button>
+          <button class="btn btn-danger btn-sm" id="tg-disconnect-btn" type="button" onclick="disconnectTelegram()" hidden data-ru="Отключить" data-en="Disconnect">Отключить</button>
+        </div>
       </div>
 
       <div class="tg-link-box" id="tg-link-box">
-        <div style="font-weight:600; margin-bottom:4px;">Ссылка для подключения:</div>
+        <strong data-ru="Ссылка для подключения" data-en="Connection link">Ссылка для подключения</strong>
         <div class="tg-url" id="tg-url"></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-          <button class="btn btn-primary btn-sm" id="tg-open-btn" onclick="openTelegramLink()">
-            Открыть бота
-          </button>
-          <button class="btn btn-sm" onclick="copyTelegramLink()">
-            Скопировать ссылку
-          </button>
+        <div class="tg-link-actions">
+          <button class="btn btn-primary btn-sm" type="button" onclick="openTelegramLink()" data-ru="Открыть бота" data-en="Open bot">Открыть бота</button>
+          <button class="btn btn-sm" type="button" onclick="copyTelegramLink()" data-ru="Скопировать ссылку" data-en="Copy link">Скопировать ссылку</button>
         </div>
         <div class="tg-timer" id="tg-timer"></div>
       </div>
     </div>
 
-    <div class="card" style="margin-top:12px;">
-      <div class="card-title">КОМАНДЫ БОТА</div>
-      <div style="font-size:12px; line-height:2; color:var(--text-dim);">
-        <code style="color:var(--text-hi);">/schedule</code> — показать расписание на неделю<br/>
-        <code style="color:var(--text-hi);">/add</code> — добавить новую задачу через диалог<br/>
-        <code style="color:var(--text-hi);">/done</code> — отметить задачу выполненной<br/>
-        <code style="color:var(--text-hi);">/delete</code> — удалить задачу
+    <div class="card bot-commands">
+      <div class="card-title" data-ru="КОМАНДЫ БОТА" data-en="BOT COMMANDS">КОМАНДЫ БОТА</div>
+      <div class="command-grid">
+        <div><button class="command-copy" type="button" onclick="copyBotCommand('/schedule', this)" data-title-ru="Скопировать /schedule" data-title-en="Copy /schedule"><code>/schedule</code></button> — <span data-ru="расписание" data-en="schedule">расписание</span></div>
+        <div><button class="command-copy" type="button" onclick="copyBotCommand('/add', this)" data-title-ru="Скопировать /add" data-title-en="Copy /add"><code>/add</code></button> — <span data-ru="новая задача" data-en="new task">новая задача</span></div>
+        <div><button class="command-copy" type="button" onclick="copyBotCommand('/done', this)" data-title-ru="Скопировать /done" data-title-en="Copy /done"><code>/done</code></button> — <span data-ru="завершить задачу" data-en="complete a task">завершить задачу</span></div>
+        <div><button class="command-copy" type="button" onclick="copyBotCommand('/delete', this)" data-title-ru="Скопировать /delete" data-title-en="Copy /delete"><code>/delete</code></button> — <span data-ru="удалить задачу" data-en="delete a task">удалить задачу</span></div>
       </div>
     </div>
   </section>
 
-  <hr class="divider" />
-
-  <!-- ALGO DESCRIPTION -->
-  <section id="section-algo">
-    <h2>Как работает алгоритм</h2>
-    <p>
-      Алгоритм <strong>детерминированный</strong> — без ML, без магии.
-      <em>Каждый шаг объясним.</em>
-    </p>
-
-    <div class="card">
-      <div class="card-title">ФОРМУЛА SCORE</div>
-      <code style="background:none; border:none; padding:0; font-size:12px; color:var(--text-hi); line-height:2;">
-        score = urgency × 2<br/>
-        &nbsp;&nbsp;&nbsp;&nbsp;+ (14 − days_to_deadline)<br/>
-        &nbsp;&nbsp;&nbsp;&nbsp;+ complexity × 0.5
-      </code>
-      <hr class="divider" style="margin:12px 0;" />
-      <p style="font-size:12px; color:var(--text-dim);">
-        Чем выше score — тем раньше задача ставится в расписание.
-        Мотивация влияет не на порядок, а на <em>соседство</em>: алгоритм чередует
-        низкую мотивацию с высокой в один день.
-      </p>
-    </div>
-
-    <h3>Правила расстановки</h3>
-    <ol class="styled">
-      <li>Задачи сортируются по score (убывание)</li>
-      <li>Каждая задача помещается в день с минимальной текущей нагрузкой</li>
-      <li>Горизонт планирования — <strong>21 день</strong></li>
-      <li>Текущая неделя защищена от пересчёта — расписание стабильно</li>
-      <li>Задачи перемещённые вручную не трогаются алгоритмом</li>
-      <li>Выполненные задачи автоматически удаляются через <strong>14 дней</strong></li>
-    </ol>
+  <section class="settings-section" aria-labelledby="appearance-heading">
+    <h2 id="appearance-heading" data-ru="Оформление" data-en="Appearance">Оформление</h2>
+    <details class="theme-picker" id="theme-picker">
+      <summary><span data-ru="Цветовые схемы" data-en="Color themes">Цветовые схемы</span><span class="summary-arrow">›</span></summary>
+      <div class="theme-options">
+        <button class="theme-option" type="button" data-theme-value="original" onclick="chooseTheme('original')">
+          <span class="theme-swatch theme-original"></span>
+          <span data-ru="Оригинальная" data-en="Original">Оригинальная</span>
+        </button>
+        <button class="theme-option" type="button" data-theme-value="light" onclick="chooseTheme('light')">
+          <span class="theme-swatch theme-light"></span>
+          <span data-ru="Светлая" data-en="Light">Светлая</span>
+        </button>
+        <button class="theme-option" type="button" data-theme-value="graphite" onclick="chooseTheme('graphite')">
+          <span class="theme-swatch theme-graphite"></span>
+          <span data-ru="Графит" data-en="Graphite">Графит</span>
+        </button>
+        <button class="theme-option" type="button" data-theme-value="jungle" onclick="chooseTheme('jungle')">
+          <span class="theme-swatch theme-jungle"></span>
+          <span data-ru="Джунгли" data-en="Jungle">Джунгли</span>
+        </button>
+        <button class="theme-option" type="button" data-theme-value="sympathy" onclick="chooseTheme('sympathy')">
+          <span class="theme-swatch theme-sympathy"></span>
+          <span data-ru="Симпатия" data-en="Sympathy">Симпатия</span>
+        </button>
+      </div>
+    </details>
   </section>
+</main>
 
-</div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
-  let telegramLinkUrl = '';
-  let timerInterval = null;
+  document.title = KuskeUI.text('Настройки', 'Settings');
+  let telegramLinkURL = '';
+  let timerInterval;
+
+  document.getElementById('language-select').value = KuskeUI.state.language;
+  updateSelectedTheme();
 
   (async function init() {
     try {
-      const res = await fetch('/api/me');
-      if (res.status === 401) {
+      const response = await fetch('/api/me');
+      if (response.status === 401) {
         window.location.href = '/login.html';
         return;
       }
-      const user = await res.json();
+      const user = await response.json();
       document.getElementById('nav-username').textContent = user.username;
-
-      if (user.telegram_chat_id) {
-        setTelegramStatus(true);
-      } else {
-        setTelegramStatus(false);
-      }
-    } catch(e) {
+      setTelegramStatus(Boolean(user.telegram_chat_id));
+    } catch (_) {
       window.location.href = '/login.html';
     }
   })();
 
+  function showToast(message, error = false) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.className = `toast visible${error ? ' error' : ''}`;
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => { toast.className = 'toast'; }, 3000);
+  }
+
+  function changeLanguage(language) {
+    KuskeUI.setLanguage(language);
+    window.location.reload();
+  }
+
+  function chooseTheme(theme) {
+    KuskeUI.applyTheme(theme);
+    updateSelectedTheme();
+    setTimeout(() => { document.getElementById('theme-picker').open = false; }, 180);
+  }
+
+  function updateSelectedTheme() {
+    document.querySelectorAll('.theme-option').forEach(button => {
+      const selected = button.dataset.themeValue === KuskeUI.state.theme;
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
+  }
+
   function setTelegramStatus(connected) {
     const dot = document.getElementById('tg-dot');
     const text = document.getElementById('tg-status-text');
-    const connectBtn = document.getElementById('tg-connect-btn');
-    const reconnectBtn = document.getElementById('tg-reconnect-btn');
-    const disconnectBtn = document.getElementById('tg-disconnect-btn'); 
-
-    if (connected) {
-      dot.classList.add('connected');
-      text.textContent = 'Telegram подключён';
-      text.style.color = 'var(--success)';
-      
-      reconnectBtn.style.display = 'inline-flex';
-      connectBtn.style.display = 'none';
-      if (disconnectBtn) disconnectBtn.style.display = 'inline-flex';  
-    } else {
-      dot.classList.remove('connected');
-      text.textContent = 'Telegram не подключён';
-      text.style.color = 'var(--text-dim)';
-      
-      connectBtn.style.display = 'inline-flex';
-      reconnectBtn.style.display = 'none';
-      if (disconnectBtn) disconnectBtn.style.display = 'none';      
-    }
-}
+    dot.classList.toggle('connected', connected);
+    text.textContent = connected
+      ? KuskeUI.text('Telegram подключён', 'Telegram connected')
+      : KuskeUI.text('Telegram не подключён', 'Telegram not connected');
+    text.style.color = connected ? 'var(--success)' : 'var(--text-dim)';
+    document.getElementById('tg-connect-btn').hidden = connected;
+    document.getElementById('tg-reconnect-btn').hidden = !connected;
+    document.getElementById('tg-disconnect-btn').hidden = !connected;
+  }
 
   async function connectTelegram() {
     try {
-      const res = await fetch('/api/telegram/link', { method: 'POST' });
-      if (!res.ok) {
-        alert('Ошибка генерации ссылки');
-        return;
-      }
-      const data = await res.json();
-      telegramLinkUrl = data.url;
-
+      const response = await fetch('/api/telegram/link', { method: 'POST' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      telegramLinkURL = data.url;
       document.getElementById('tg-url').textContent = data.url;
       document.getElementById('tg-link-box').classList.add('visible');
-
       startTimer(10 * 60);
-    } catch(e) {
-      alert('Ошибка сети');
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось создать ссылку.', 'Could not create the link.'), true);
     }
   }
 
   function openTelegramLink() {
-    if (telegramLinkUrl) {
-      window.open(telegramLinkUrl, '_blank');
+    if (telegramLinkURL) window.open(telegramLinkURL, '_blank', 'noopener');
+  }
+
+  async function copyTelegramLink() {
+    if (!telegramLinkURL) return;
+    try {
+      await navigator.clipboard.writeText(telegramLinkURL);
+      showToast(KuskeUI.text('Ссылка скопирована.', 'Link copied.'));
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось скопировать ссылку.', 'Could not copy the link.'), true);
     }
   }
 
-  function copyTelegramLink() {
-    if (telegramLinkUrl) {
-      navigator.clipboard.writeText(telegramLinkUrl).then(() => {
-        const btn = event.target;
-        btn.textContent = '✓ Скопировано';
-        setTimeout(() => btn.textContent = 'Скопировать ссылку', 2000);
-      });
+  async function copyBotCommand(command, button) {
+    try {
+      await navigator.clipboard.writeText(command);
+      button.classList.add('copied');
+      clearTimeout(button.copyTimer);
+      button.copyTimer = setTimeout(() => { button.classList.remove('copied'); }, 1200);
+      showToast(KuskeUI.text(`Команда ${command} скопирована.`, `${command} copied.`));
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось скопировать команду.', 'Could not copy the command.'), true);
     }
   }
 
   function startTimer(seconds) {
-    if (timerInterval) clearInterval(timerInterval);
-    const timerEl = document.getElementById('tg-timer');
-
-    function update() {
-      const m = Math.floor(seconds / 60);
-      const s = seconds % 60;
-      timerEl.textContent = `Ссылка действительна ещё ${m}:${String(s).padStart(2, '0')}`;
-      if (seconds <= 0) {
-        clearInterval(timerInterval);
-        timerEl.textContent = '⚠️ Ссылка устарела. Сгенерируй новую.';
-        timerEl.style.color = 'var(--danger)';
-      }
-      seconds--;
-    }
-
+    clearInterval(timerInterval);
+    const timer = document.getElementById('tg-timer');
+    const update = () => {
+      const minutes = Math.floor(seconds / 60);
+      const remainder = String(seconds % 60).padStart(2, '0');
+      timer.textContent = seconds > 0
+        ? `${KuskeUI.text('Ссылка действует ещё', 'Link expires in')} ${minutes}:${remainder}`
+        : KuskeUI.text('Ссылка устарела. Создайте новую.', 'The link has expired. Create a new one.');
+      if (seconds <= 0) clearInterval(timerInterval);
+      seconds -= 1;
+    };
     update();
     timerInterval = setInterval(update, 1000);
+  }
+
+  async function disconnectTelegram() {
+    if (!window.confirm(KuskeUI.text('Отключить Telegram?', 'Disconnect Telegram?'))) return;
+    try {
+      const response = await fetch('/api/telegram/disconnect', { method: 'POST' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      telegramLinkURL = '';
+      document.getElementById('tg-link-box').classList.remove('visible');
+      setTelegramStatus(false);
+      showToast(KuskeUI.text('Telegram отключён.', 'Telegram disconnected.'));
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось отключить Telegram.', 'Could not disconnect Telegram.'), true);
+    }
   }
 
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.href = '/login.html';
   }
-
-  function saveSettings() {
-    const ok = document.getElementById('settings-ok');
-    ok.style.display = 'inline';
-    setTimeout(() => ok.style.display = 'none', 2000);
-  }
-
-  function resetSettings() {
-    document.getElementById('s-max-load').value = '15';
-  }
-
-  async function disconnectTelegram() {
-  if (!confirm('Отключить Telegram от этого аккаунта?')) return;
-
-  try {
-    const res = await fetch('/api/telegram/disconnect', { method: 'POST' });
-    if (!res.ok) throw new Error('Ошибка отключения');
-    
-    // Перезагружаем статус
-    location.reload();
-  } catch(e) {
-    alert('Не удалось отключить Telegram');
-  }
-}
 </script>
 
 </body>

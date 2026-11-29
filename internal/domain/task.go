@@ -7,7 +7,6 @@ type TaskStatus string
 const (
 	StatusPending TaskStatus = "pending"
 	StatusDone    TaskStatus = "done"
-	StatusSkipped TaskStatus = "skipped"
 )
 
 type Task struct {

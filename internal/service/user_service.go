@@ -42,13 +42,10 @@ func (s *UserService) Register(ctx context.Context, username, email, phone, pass
 func (s *UserService) Login(ctx context.Context, username, password string) (*domain.User, error) {
 	user, err := s.repo.GetByUsername(ctx, username)
 	if err != nil {
-		fmt.Printf("GetByUsername failed: %v\n", err)
 		return nil, fmt.Errorf("invalid credentials")
 	}
-	fmt.Printf("Found user: %s, hash: %s\n", user.Username, user.Password)
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)); err != nil {
-		fmt.Printf("Password mismatch: %v\n", err)
 		return nil, fmt.Errorf("invalid credentials")
 	}
 	return user, nil

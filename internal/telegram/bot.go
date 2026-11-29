@@ -2,7 +2,10 @@ package telegram
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 	"time"
@@ -12,9 +15,39 @@ import (
 	"kuske/internal/port"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"github.com/rs/zerolog/log"
 )
 
 const maxTaskButtons = 20
+
+type telegramAPI interface {
+	GetUpdatesChan(config tgbotapi.UpdateConfig) tgbotapi.UpdatesChannel
+	StopReceivingUpdates()
+	Send(c tgbotapi.Chattable) (tgbotapi.Message, error)
+	Request(c tgbotapi.Chattable) (*tgbotapi.APIResponse, error)
+}
+
+type userRepository interface {
+	GetByTelegramToken(ctx context.Context, token string) (*domain.User, error)
+	SaveTelegramChatID(ctx context.Context, userID int64, chatID int64) error
+	GetByTelegramChatID(ctx context.Context, chatID int64) (*domain.User, error)
+}
+
+type taskRepository interface {
+	GetAllByUserID(ctx context.Context, userID int64) ([]domain.Task, error)
+	GetByID(ctx context.Context, id, userID int64) (*domain.Task, error)
+	Update(ctx context.Context, task *domain.Task) error
+	Delete(ctx context.Context, id, userID int64) error
+}
+
+type taskCreator interface {
+	Create(ctx context.Context, userID int64, req port.CreateTaskRequest) (*domain.Task, error)
+}
+
+type registrationSettings interface {
+	IsRegistrationEnabled(ctx context.Context) (bool, error)
+	ToggleRegistrationEnabled(ctx context.Context) (bool, error)
+}
 
 type addState int
 
@@ -37,17 +70,17 @@ type pendingTask struct {
 }
 
 type Bot struct {
-	api         *tgbotapi.BotAPI
-	tasks       port.TaskRepository
-	svc         port.TaskService
-	settingsSvc port.AppSettingsService
-	userRepo    port.UserRepository
+	api         telegramAPI
+	tasks       taskRepository
+	svc         taskCreator
+	settingsSvc registrationSettings
+	userRepo    userRepository
 	adminChatID string
 	pending     map[int64]*pendingTask
 	lastCmdMsg  map[int64]int
 }
 
-func NewBot(token string, userRepo port.UserRepository, tasks port.TaskRepository, svc port.TaskService, settingsSvc port.AppSettingsService, adminChatID string) (*Bot, error) {
+func NewBot(token string, userRepo userRepository, tasks taskRepository, svc taskCreator, settingsSvc registrationSettings, adminChatID string) (*Bot, error) {
 	api, err := tgbotapi.NewBotAPI(token)
 	if err != nil {
 		return nil, err
@@ -68,13 +101,21 @@ func (b *Bot) Start(ctx context.Context) {
 	u := tgbotapi.NewUpdate(0)
 	u.Timeout = 60
 	updates := b.api.GetUpdatesChan(u)
+	defer b.api.StopReceivingUpdates()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case upd := <-updates:
+		case upd, ok := <-updates:
+			if !ok {
+				return
+			}
 			if upd.CallbackQuery != nil {
+				if upd.CallbackQuery.Message == nil {
+					b.answer(upd.CallbackQuery, "Кнопка больше недоступна")
+					continue
+				}
 				chatID := upd.CallbackQuery.Message.Chat.ID
 				if b.isAdmin(chatID) && strings.HasPrefix(upd.CallbackQuery.Data, "admin:") {
 					b.handleAdminCallback(ctx, upd.CallbackQuery, chatID)
@@ -83,7 +124,12 @@ func (b *Bot) Start(ctx context.Context) {
 
 				user, err := b.userRepo.GetByTelegramChatID(ctx, chatID)
 				if err != nil {
-					b.api.Request(tgbotapi.NewCallback(upd.CallbackQuery.ID, ""))
+					if isNotFound(err) {
+						b.answer(upd.CallbackQuery, "Сначала подключите аккаунт Kuske")
+					} else {
+						log.Error().Err(err).Msg("Telegram user lookup failed")
+						b.answer(upd.CallbackQuery, "Kuske временно недоступен")
+					}
 					continue
 				}
 				b.handleCallback(ctx, upd.CallbackQuery, user.ID, chatID)
@@ -109,8 +155,13 @@ func (b *Bot) Start(ctx context.Context) {
 
 			user, err := b.userRepo.GetByTelegramChatID(ctx, chatID)
 			if err != nil {
-				b.sendToChat(chatID, "👋 Привет!\n\nЧтобы использовать бота, подключи свой аккаунт KuSke:\n\n"+
-					"1. Зайди на сайт\n2. Открой <b>Настройки</b>\n3. Нажми <b>Подключить Telegram</b>")
+				if isNotFound(err) {
+					b.sendToChat(chatID, "👋 Привет!\n\nЧтобы использовать бота, подключи свой аккаунт Kuske:\n\n"+
+						"1. Зайди на сайт\n2. Открой <b>Настройки</b>\n3. Нажми <b>Подключить Telegram</b>")
+				} else {
+					log.Error().Err(err).Msg("Telegram user lookup failed")
+					b.sendToChat(chatID, "❌ Kuske временно недоступен. Попробуй позже.")
+				}
 				continue
 			}
 
@@ -129,13 +180,18 @@ func (b *Bot) handleStart(ctx context.Context, msg *tgbotapi.Message) {
 	parts := strings.SplitN(text, " ", 2)
 
 	if len(parts) < 2 || parts[1] == "" {
-		b.sendToChat(chatID, "👋 Привет!\n\nЧтобы подключить аккаунт KuSke:\n\n"+
+		b.sendToChat(chatID, "👋 Привет!\n\nЧтобы подключить аккаунт Kuske:\n\n"+
 			"1. Зайди на сайт\n2. Открой <b>Настройки</b>\n3. Нажми <b>Подключить Telegram</b>")
 		return
 	}
 
 	token := strings.TrimSpace(parts[1])
 	user, err := b.userRepo.GetByTelegramToken(ctx, token)
+	if err != nil && !isNotFound(err) {
+		log.Error().Err(err).Msg("Telegram link lookup failed")
+		b.sendToChat(chatID, "❌ Kuske временно недоступен. Попробуй позже.")
+		return
+	}
 	if err != nil || user == nil {
 		b.sendToChat(chatID, "❌ Ссылка недействительна или устарела.\n\nСгенерируй новую в настройках сайта.")
 		return
@@ -147,13 +203,8 @@ func (b *Bot) handleStart(ctx context.Context, msg *tgbotapi.Message) {
 	}
 
 	if err := b.userRepo.SaveTelegramChatID(ctx, user.ID, chatID); err != nil {
-		b.sendToChat(chatID, "❌ Ошибка привязки аккаунта. Попробуй ещё раз.")
-		return
-	}
-
-	if err := b.userRepo.SaveTelegramChatID(ctx, user.ID, chatID); err != nil {
-		if strings.Contains(err.Error(), "telegram_chat_id_already_used") {
-			b.sendToChat(chatID, "❌ Этот Telegram-аккаунт уже привязан к другому аккаунту KuSke.\n\n"+
+		if errors.Is(err, port.ErrTelegramChatIDAlreadyInUse) {
+			b.sendToChat(chatID, "❌ Этот Telegram-аккаунт уже привязан к другому аккаунту Kuske.\n\n"+
 				"Если хочешь переподключить — сначала отключи его в старом аккаунте (Настройки → Отключить Telegram).")
 			return
 		}
@@ -167,7 +218,7 @@ func (b *Bot) handleStart(ctx context.Context, msg *tgbotapi.Message) {
 			"/add — добавить задачу\n"+
 			"/done — отметить выполненной\n"+
 			"/delete — удалить задачу",
-		user.Username,
+		html.EscapeString(user.Username),
 	))
 }
 
@@ -185,7 +236,7 @@ func (b *Bot) handleMessage(ctx context.Context, msg *tgbotapi.Message, userID i
 	case "/schedule":
 		b.sendWeek(ctx, userID, chatID, mondayOf(time.Now()))
 	case "/add":
-		b.startAdd(userID, chatID)
+		b.startAdd(chatID)
 	case "/done":
 		b.sendTaskPicker(ctx, userID, chatID, "done")
 	case "/delete":
@@ -196,48 +247,92 @@ func (b *Bot) handleMessage(ctx context.Context, msg *tgbotapi.Message, userID i
 }
 
 func (b *Bot) handleCallback(ctx context.Context, q *tgbotapi.CallbackQuery, userID int64, chatID int64) {
+	if q == nil || q.Message == nil {
+		return
+	}
 	data := q.Data
+	answerText := ""
 
 	switch {
 	case strings.HasPrefix(data, "week:"):
-		dateStr := strings.TrimPrefix(data, "week:")
-		t, _ := time.Parse("2006-01-02", dateStr)
-		b.editToWeek(ctx, q, userID, mondayOf(t))
+		t, err := parseCallbackDate(data, "week:")
+		if err != nil {
+			answerText = "Кнопка устарела"
+			break
+		}
+		if err := b.editToWeek(ctx, q, userID, mondayOf(t)); err != nil {
+			answerText = "Не удалось загрузить расписание"
+		}
 
 	case data == "view:week":
-		b.editToWeek(ctx, q, userID, mondayOf(time.Now()))
+		if err := b.editToWeek(ctx, q, userID, mondayOf(time.Now())); err != nil {
+			answerText = "Не удалось загрузить расписание"
+		}
 
 	case strings.HasPrefix(data, "view:day:"):
-		date := strings.TrimPrefix(data, "view:day:")
-		t, _ := time.Parse("2006-01-02", date)
-		b.editToDay(ctx, q, userID, t)
+		t, err := parseCallbackDate(data, "view:day:")
+		if err != nil {
+			answerText = "Кнопка устарела"
+			break
+		}
+		if err := b.editToDay(ctx, q, userID, t); err != nil {
+			answerText = "Не удалось загрузить задачи"
+		}
 
 	case strings.HasPrefix(data, "nav:day:"):
-		date := strings.TrimPrefix(data, "nav:day:")
-		t, _ := time.Parse("2006-01-02", date)
-		b.editToDay(ctx, q, userID, t)
+		t, err := parseCallbackDate(data, "nav:day:")
+		if err != nil {
+			answerText = "Кнопка устарела"
+			break
+		}
+		if err := b.editToDay(ctx, q, userID, t); err != nil {
+			answerText = "Не удалось загрузить задачи"
+		}
 
 	case strings.HasPrefix(data, "done:"):
-		id := parseID(data)
-		b.markDone(ctx, userID, id)
-		b.answer(q, "✅ Выполнено")
+		id, err := parseCallbackID(data, "done:")
+		if err != nil {
+			answerText = "Кнопка устарела"
+			break
+		}
+		changed, err := b.markDone(ctx, userID, id)
+		if err != nil {
+			answerText = "Не удалось обновить задачу"
+			break
+		}
+		if changed {
+			answerText = "✅ Выполнено"
+		} else {
+			answerText = "Задача уже выполнена"
+		}
 		b.deleteCmdMsg(chatID)
-		b.api.Request(tgbotapi.NewDeleteMessage(chatID, q.Message.MessageID))
+		b.deleteMessage(chatID, q.Message.MessageID)
 
 	case strings.HasPrefix(data, "delete:"):
-		id := parseID(data)
-		b.deleteTask(ctx, userID, id)
-		b.answer(q, "🗑 Удалено")
+		id, err := parseCallbackID(data, "delete:")
+		if err != nil {
+			answerText = "Кнопка устарела"
+			break
+		}
+		if err := b.deleteTask(ctx, userID, id); err != nil {
+			answerText = "Не удалось удалить задачу"
+			break
+		}
+		answerText = "🗑 Удалено"
 		b.deleteCmdMsg(chatID)
-		b.api.Request(tgbotapi.NewDeleteMessage(chatID, q.Message.MessageID))
+		b.deleteMessage(chatID, q.Message.MessageID)
 
 	case data == "cancel":
 		delete(b.pending, chatID)
 		b.deleteCmdMsg(chatID)
-		b.api.Request(tgbotapi.NewDeleteMessage(chatID, q.Message.MessageID))
+		b.deleteMessage(chatID, q.Message.MessageID)
+		answerText = "Отменено"
+
+	default:
+		answerText = "Кнопка устарела"
 	}
 
-	b.api.Request(tgbotapi.NewCallback(q.ID, ""))
+	b.answer(q, answerText)
 }
 
 func (b *Bot) handleAdminCallback(ctx context.Context, q *tgbotapi.CallbackQuery, chatID int64) {
@@ -258,7 +353,11 @@ func (b *Bot) handleAdminCallback(ctx context.Context, q *tgbotapi.CallbackQuery
 		edit := tgbotapi.NewEditMessageText(chatID, q.Message.MessageID, text)
 		edit.ParseMode = "HTML"
 		edit.ReplyMarkup = &kb
-		b.api.Send(edit)
+		if _, err := b.api.Send(edit); err != nil {
+			log.Error().Err(err).Msg("Telegram admin panel edit failed")
+			b.answer(q, "Failed to refresh admin panel")
+			return
+		}
 		b.answer(q, "Registration "+onOff(enabled))
 	default:
 		b.answer(q, "")
@@ -270,7 +369,9 @@ func (b *Bot) sendAdminPanel(ctx context.Context, chatID int64) {
 	msg := tgbotapi.NewMessage(chatID, text)
 	msg.ParseMode = "HTML"
 	msg.ReplyMarkup = kb
-	b.api.Send(msg)
+	if _, err := b.api.Send(msg); err != nil {
+		log.Error().Err(err).Msg("Telegram admin panel send failed")
+	}
 }
 
 func (b *Bot) renderAdminPanel(ctx context.Context) (string, tgbotapi.InlineKeyboardMarkup) {
@@ -284,7 +385,7 @@ func (b *Bot) renderAdminPanel(ctx context.Context) (string, tgbotapi.InlineKeyb
 		}
 	}
 
-	text := "<b>KuSke admin</b>\n\nRegistration: <b>" + status + "</b>"
+	text := "<b>Kuske admin</b>\n\nRegistration: <b>" + status + "</b>"
 	kb := tgbotapi.NewInlineKeyboardMarkup(
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonData(buttonText, "admin:registration:toggle"),
@@ -300,11 +401,15 @@ func onOff(enabled bool) string {
 	return "OFF"
 }
 
-func (b *Bot) startAdd(userID int64, chatID int64) {
+func (b *Bot) startAdd(chatID int64) {
 	msg := tgbotapi.NewMessage(chatID, "➕ <b>Новая задача</b>\n\nВведите название:")
 	msg.ParseMode = "HTML"
 	msg.ReplyMarkup = cancelKB()
-	sent, _ := b.api.Send(msg)
+	sent, err := b.api.Send(msg)
+	if err != nil {
+		log.Error().Err(err).Msg("Telegram add flow start failed")
+		return
+	}
 	b.pending[chatID] = &pendingTask{
 		state:     stateTitle,
 		messageID: sent.MessageID,
@@ -312,13 +417,13 @@ func (b *Bot) startAdd(userID int64, chatID int64) {
 }
 
 func (b *Bot) handleAddInput(ctx context.Context, msg *tgbotapi.Message, userID int64, chatID int64, p *pendingTask) {
-	b.api.Request(tgbotapi.NewDeleteMessage(chatID, msg.MessageID))
-	text := msg.Text
+	b.deleteMessage(chatID, msg.MessageID)
+	text := strings.TrimSpace(msg.Text)
 
 	switch p.state {
 	case stateTitle:
 		p.title = text
-		if len(p.title) < 3 || len(p.title) > 120 {
+		if len([]rune(p.title)) < 3 || len([]rune(p.title)) > 120 {
 			b.editTextMsg(chatID, p.messageID, "⚠️ Длина названия от 3 до 120 символов:", cancelKB())
 			return
 		}
@@ -362,7 +467,7 @@ func (b *Bot) handleAddInput(ctx context.Context, msg *tgbotapi.Message, userID 
 			Complexity: p.complexity,
 			Motivation: p.motivation,
 		}
-		if text != "нет" {
+		if !strings.EqualFold(text, "нет") {
 			t, err := time.Parse("02.01.2006", text)
 			if err == nil {
 				req.Deadline = &t
@@ -394,31 +499,47 @@ func (b *Bot) handleAddInput(ctx context.Context, msg *tgbotapi.Message, userID 
 				"🧠 Сложность: %d\n"+
 				"🔥 Мотивация: %d\n"+
 				"📅 Дедлайн: %s</blockquote>",
-			task.Title, task.Urgency, task.Complexity, task.Motivation, deadline,
+			html.EscapeString(task.Title), task.Urgency, task.Complexity, task.Motivation, deadline,
 		), nil)
 	}
 }
 
 func (b *Bot) sendWeek(ctx context.Context, userID int64, chatID int64, weekStart time.Time) {
-	text, kb := b.renderWeek(ctx, userID, weekStart)
+	text, kb, err := b.renderWeek(ctx, userID, weekStart)
+	if err != nil {
+		log.Error().Err(err).Msg("Telegram week load failed")
+		b.sendToChat(chatID, "❌ Не удалось загрузить расписание. Попробуй позже.")
+		return
+	}
 	msg := tgbotapi.NewMessage(chatID, text)
 	msg.ParseMode = "HTML"
 	msg.ReplyMarkup = kb
-	b.api.Send(msg)
+	if _, err := b.api.Send(msg); err != nil {
+		log.Error().Err(err).Msg("Telegram week send failed")
+	}
 }
 
-func (b *Bot) editToWeek(ctx context.Context, q *tgbotapi.CallbackQuery, userID int64, weekStart time.Time) {
-	text, kb := b.renderWeek(ctx, userID, weekStart)
-	b.editTextMsg(q.Message.Chat.ID, q.Message.MessageID, text, &kb)
+func (b *Bot) editToWeek(ctx context.Context, q *tgbotapi.CallbackQuery, userID int64, weekStart time.Time) error {
+	text, kb, err := b.renderWeek(ctx, userID, weekStart)
+	if err != nil {
+		return err
+	}
+	return b.editTextMsg(q.Message.Chat.ID, q.Message.MessageID, text, &kb)
 }
 
-func (b *Bot) editToDay(ctx context.Context, q *tgbotapi.CallbackQuery, userID int64, date time.Time) {
-	text, kb := b.renderDay(ctx, userID, date)
-	b.editTextMsg(q.Message.Chat.ID, q.Message.MessageID, text, &kb)
+func (b *Bot) editToDay(ctx context.Context, q *tgbotapi.CallbackQuery, userID int64, date time.Time) error {
+	text, kb, err := b.renderDay(ctx, userID, date)
+	if err != nil {
+		return err
+	}
+	return b.editTextMsg(q.Message.Chat.ID, q.Message.MessageID, text, &kb)
 }
 
-func (b *Bot) renderWeek(ctx context.Context, userID int64, weekStart time.Time) (string, tgbotapi.InlineKeyboardMarkup) {
-	tasks, _ := b.tasks.GetAllByUserID(ctx, userID)
+func (b *Bot) renderWeek(ctx context.Context, userID int64, weekStart time.Time) (string, tgbotapi.InlineKeyboardMarkup, error) {
+	tasks, err := b.tasks.GetAllByUserID(ctx, userID)
+	if err != nil {
+		return "", tgbotapi.InlineKeyboardMarkup{}, err
+	}
 
 	byDay := map[string][]domain.Task{}
 	for _, t := range tasks {
@@ -446,7 +567,7 @@ func (b *Bot) renderWeek(ctx context.Context, userID int64, weekStart time.Time)
 		if len(dayTasks) == 0 {
 			sb.WriteString("<i>Задач нет</i>\n\n")
 		} else {
-			sb.WriteString("<blockquote>")
+			sb.WriteString("<blockquote expandable>")
 			sb.WriteString(formatTasksShort(dayTasks))
 			sb.WriteString("</blockquote>\n")
 		}
@@ -466,11 +587,14 @@ func (b *Bot) renderWeek(ctx context.Context, userID int64, weekStart time.Time)
 		),
 	)
 
-	return sb.String(), kb
+	return sb.String(), kb, nil
 }
 
-func (b *Bot) renderDay(ctx context.Context, userID int64, date time.Time) (string, tgbotapi.InlineKeyboardMarkup) {
-	tasks, _ := b.tasks.GetAllByUserID(ctx, userID)
+func (b *Bot) renderDay(ctx context.Context, userID int64, date time.Time) (string, tgbotapi.InlineKeyboardMarkup, error) {
+	tasks, err := b.tasks.GetAllByUserID(ctx, userID)
+	if err != nil {
+		return "", tgbotapi.InlineKeyboardMarkup{}, err
+	}
 
 	ds := date.Format("2006-01-02")
 	var filtered []domain.Task
@@ -507,14 +631,23 @@ func (b *Bot) renderDay(ctx context.Context, userID int64, date time.Time) (stri
 		),
 	)
 
-	return sb.String(), kb
+	return sb.String(), kb, nil
 }
 
 func (b *Bot) sendTaskPicker(ctx context.Context, userID int64, chatID int64, mode string) {
-	tasks, _ := b.tasks.GetAllByUserID(ctx, userID)
+	tasks, err := b.tasks.GetAllByUserID(ctx, userID)
+	if err != nil {
+		log.Error().Err(err).Msg("Telegram task picker load failed")
+		b.sendToChat(chatID, "❌ Не удалось загрузить задачи. Попробуй позже.")
+		return
+	}
 
 	var available []domain.Task
+	today := time.Now().Format("2006-01-02")
 	for _, t := range tasks {
+		if t.ScheduledDate == nil || t.ScheduledDate.Format("2006-01-02") != today {
+			continue
+		}
 		if mode == "done" && t.Status != domain.StatusDone {
 			available = append(available, t)
 		} else if mode == "delete" {
@@ -524,9 +657,9 @@ func (b *Bot) sendTaskPicker(ctx context.Context, userID int64, chatID int64, mo
 
 	if len(available) == 0 {
 		if mode == "done" {
-			b.sendToChat(chatID, "🎉 Нет активных задач — нечего отмечать!")
+			b.sendToChat(chatID, "🎉 На сегодня нет активных задач — нечего отмечать!")
 		} else {
-			b.sendToChat(chatID, "📭 Задач нет — нечего удалять!")
+			b.sendToChat(chatID, "📭 На сегодня задач нет — нечего удалять!")
 		}
 		return
 	}
@@ -547,7 +680,7 @@ func (b *Bot) sendTaskPicker(ctx context.Context, userID int64, chatID int64, mo
 
 	var rows [][]tgbotapi.InlineKeyboardButton
 	for _, t := range limited {
-		label := fmt.Sprintf("%s %s", urgencyIcon(t.Urgency), t.Title)
+		label := t.Title
 		if len([]rune(label)) > 40 {
 			label = string([]rune(label)[:37]) + "..."
 		}
@@ -559,49 +692,105 @@ func (b *Bot) sendTaskPicker(ctx context.Context, userID int64, chatID int64, mo
 	msg := tgbotapi.NewMessage(chatID, header+suffix)
 	msg.ParseMode = "HTML"
 	msg.ReplyMarkup = tgbotapi.NewInlineKeyboardMarkup(rows...)
-	b.api.Send(msg)
+	if _, err := b.api.Send(msg); err != nil {
+		log.Error().Err(err).Msg("Telegram task picker send failed")
+	}
 }
 
-func (b *Bot) markDone(ctx context.Context, userID int64, id int64) {
-	task, _ := b.tasks.GetByID(ctx, id, userID)
+func (b *Bot) markDone(ctx context.Context, userID int64, id int64) (bool, error) {
+	task, err := b.tasks.GetByID(ctx, id, userID)
+	if err != nil {
+		return false, err
+	}
+	if task == nil {
+		return false, fmt.Errorf("task %d was not returned", id)
+	}
+	if task.Status == domain.StatusDone {
+		return false, nil
+	}
 	task.Status = domain.StatusDone
-	b.tasks.Update(ctx, task)
+	if err := b.tasks.Update(ctx, task); err != nil {
+		return false, err
+	}
 	middleware.GlobalBroadcaster.SendUpdate()
+	return true, nil
 }
 
-func (b *Bot) deleteTask(ctx context.Context, userID int64, id int64) {
-	b.tasks.Delete(ctx, id, userID)
+func (b *Bot) deleteTask(ctx context.Context, userID int64, id int64) error {
+	if err := b.tasks.Delete(ctx, id, userID); err != nil {
+		return err
+	}
 	middleware.GlobalBroadcaster.SendUpdate()
+	return nil
 }
 
-func (b *Bot) sendToChat(chatID int64, text string) {
+func (b *Bot) sendToChat(chatID int64, text string) error {
 	msg := tgbotapi.NewMessage(chatID, text)
 	msg.ParseMode = "HTML"
-	b.api.Send(msg)
+	if _, err := b.api.Send(msg); err != nil {
+		log.Error().Err(err).Msg("Telegram message send failed")
+		return err
+	}
+	return nil
 }
 
-func (b *Bot) editTextMsg(chatID int64, messageID int, text string, kb *tgbotapi.InlineKeyboardMarkup) {
+func (b *Bot) editTextMsg(chatID int64, messageID int, text string, kb *tgbotapi.InlineKeyboardMarkup) error {
 	edit := tgbotapi.NewEditMessageText(chatID, messageID, text)
 	edit.ParseMode = "HTML"
 	edit.ReplyMarkup = kb
-	b.api.Send(edit)
+	if _, err := b.api.Send(edit); err != nil {
+		log.Error().Err(err).Msg("Telegram message edit failed")
+		return err
+	}
+	return nil
 }
 
 func (b *Bot) deleteCmdMsg(chatID int64) {
 	if msgID, ok := b.lastCmdMsg[chatID]; ok {
-		b.api.Request(tgbotapi.NewDeleteMessage(chatID, msgID))
+		b.deleteMessage(chatID, msgID)
 		delete(b.lastCmdMsg, chatID)
 	}
 }
 
-func (b *Bot) answer(q *tgbotapi.CallbackQuery, text string) {
-	b.api.Request(tgbotapi.NewCallback(q.ID, text))
+func (b *Bot) deleteMessage(chatID int64, messageID int) {
+	if _, err := b.api.Request(tgbotapi.NewDeleteMessage(chatID, messageID)); err != nil {
+		log.Warn().Err(err).Msg("Telegram message delete failed")
+	}
 }
 
-func parseID(data string) int64 {
-	parts := strings.Split(data, ":")
-	id, _ := strconv.ParseInt(parts[len(parts)-1], 10, 64)
-	return id
+func (b *Bot) answer(q *tgbotapi.CallbackQuery, text string) {
+	if q == nil {
+		return
+	}
+	if _, err := b.api.Request(tgbotapi.NewCallback(q.ID, text)); err != nil {
+		log.Warn().Err(err).Msg("Telegram callback answer failed")
+	}
+}
+
+func parseCallbackID(data, prefix string) (int64, error) {
+	if !strings.HasPrefix(data, prefix) {
+		return 0, fmt.Errorf("unexpected callback prefix")
+	}
+	id, err := strconv.ParseInt(strings.TrimPrefix(data, prefix), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("invalid callback task id")
+	}
+	return id, nil
+}
+
+func parseCallbackDate(data, prefix string) (time.Time, error) {
+	if !strings.HasPrefix(data, prefix) {
+		return time.Time{}, fmt.Errorf("unexpected callback prefix")
+	}
+	value, err := time.Parse("2006-01-02", strings.TrimPrefix(data, prefix))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid callback date: %w", err)
+	}
+	return value, nil
+}
+
+func isNotFound(err error) bool {
+	return errors.Is(err, port.ErrNotFound) || errors.Is(err, sql.ErrNoRows)
 }
 
 func cancelKB() *tgbotapi.InlineKeyboardMarkup {
@@ -615,25 +804,18 @@ func cancelKB() *tgbotapi.InlineKeyboardMarkup {
 
 func formatTaskFull(t domain.Task) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("— %s <b>%s</b> %s\n", statusIcon(t), t.Title, urgencyIcon(t.Urgency)))
-	sb.WriteString("<blockquote>")
-	sb.WriteString(fmt.Sprintf("🧠 Сложность %d\n", t.Complexity))
-	sb.WriteString(fmt.Sprintf("🔥 Мотивация %d\n", t.Motivation))
-	if t.Deadline != nil {
-		sb.WriteString(fmt.Sprintf("🚧 %s\n", t.Deadline.Format("02.01")))
-	}
+	sb.WriteString(fmt.Sprintf("— %s <b>%s</b>\n", statusIcon(t), html.EscapeString(t.Title)))
 	if t.Description != "" {
-		sb.WriteString("💬 " + t.Description + "\n")
+		sb.WriteString("<blockquote expandable>💬 " + html.EscapeString(t.Description) + "</blockquote>\n")
 	}
-	sb.WriteString("</blockquote>\n\n")
+	sb.WriteString("\n")
 	return sb.String()
 }
 
 func formatTasksShort(tasks []domain.Task) string {
 	var sb strings.Builder
 	for _, t := range tasks {
-		sb.WriteString(fmt.Sprintf("— %s <b>%s</b> %s\n", statusIcon(t), t.Title, urgencyIcon(t.Urgency)))
-		sb.WriteString(fmt.Sprintf("   🧠%d · 🔥%d\n\n", t.Complexity, t.Motivation))
+		sb.WriteString(fmt.Sprintf("— %s <b>%s</b>\n\n", statusIcon(t), html.EscapeString(t.Title)))
 	}
 	return sb.String()
 }
@@ -643,19 +825,6 @@ func statusIcon(t domain.Task) string {
 		return "🏁"
 	}
 	return "🚩"
-}
-
-func urgencyIcon(u int) string {
-	switch {
-	case u >= 5:
-		return "🔴"
-	case u >= 4:
-		return "🟠"
-	case u >= 3:
-		return "🟡"
-	default:
-		return "🟢"
-	}
 }
 
 func ruWeekday(w time.Weekday) string {

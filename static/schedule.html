@@ -3,428 +3,476 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Q.schedule — Расписание</title>
-
-  <!-- Style in <head> (Lab 2.1) -->
-  <style>
-    /* Tag selector (Lab 2.3) */
-    section { margin-bottom: 32px; }
-
-    /* Class selector (Lab 2.3) */
-    .schedule-wrap { overflow-x: auto; padding-bottom: 16px; }
-
-    /* Cascading: .day-col.past inherits opacity from tag rule, overridden by class (Lab 2.4) */
-    .day-col { opacity: 1; transition: opacity 0.2s; }
-    .day-col.past { opacity: 0.55; }
-
-    /* CSS transition on drag (Lab 2.6) */
-    .task-card { transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease; }
-    .task-card.dragging { opacity: 0.4; transform: scale(0.97); }
-
-    /* p inside .status-bar inherits font from body, overrides color (Lab 2.4) */
-    .status-bar p { color: var(--text-dim); font-size: 11px; margin: 0; }
-  </style>
-
-  <!-- External stylesheet (Lab 2.1) -->
-  <link rel="stylesheet" href="style.css" />
+  <title>Расписание</title>
+  <link rel="icon" href="favicon.ico?v=1" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=1" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1" />
+  <script src="preferences.js"></script>
+  <link rel="stylesheet" href="style.css?v=20261128-4" />
 </head>
 <body>
 
-<!-- ===================== TOP NAV ===================== -->
 <nav class="topnav">
-  <a href="schedule.html" class="topnav-brand">
-    <span class="q-mark">Ku</span>Ske
-  </a>
+  <a href="schedule.html" class="topnav-brand"><span class="q-mark">Ku</span>ske</a>
   <div class="topnav-links">
-    <a href="schedule.html" class="active">Расписание</a>
-    <a href="add-task.html">+ Задача</a>
-    <a href="settings.html">Настройки</a>
+    <a href="schedule.html" class="active" data-ru="Расписание" data-en="Schedule">Расписание</a>
+    <a href="add-task.html" data-ru="+ Задача" data-en="+ Task">+ Задача</a>
+    <a href="settings.html" data-ru="Настройки" data-en="Settings">Настройки</a>
   </div>
   <div class="topnav-right">
-    <span id="nav-username" style="font-size:12px; color:var(--text-dim);">...</span>
-    <a href="login.html" class="btn btn-sm">Выйти</a>
+    <span id="nav-username">...</span>
+    <button type="button" class="btn btn-sm" onclick="logout()" data-ru="Выйти" data-en="Sign out">Выйти</button>
   </div>
 </nav>
 
-<!-- ===================== PAGE ===================== -->
-<div class="page">
-
-  <!-- h1 (Lab 1.1) -->
-  <div class="fade-up" style="margin-bottom: 24px;">
-    <div style="display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;">
-      <h1 class="cursor">Расписание</h1>
-      <span class="tag tag-q" id="week-status-badge">текущая неделя</span>
+<main class="page schedule-page">
+  <header class="schedule-toolbar fade-up">
+    <div class="schedule-title-group">
+      <h1 data-ru="Расписание" data-en="Schedule">Расписание</h1>
+      <div class="view-switcher" id="view-switcher">
+        <button class="period-status-button tag-q" id="period-status-button" type="button" aria-expanded="false" aria-controls="view-menu" onclick="toggleViewMenu()">
+          <span id="period-status-text">текущая неделя</span>
+          <span class="period-status-caret">⌄</span>
+        </button>
+        <div class="view-menu" id="view-menu">
+          <button type="button" data-view="week" onclick="setViewMode('week')"><span data-ru="Неделя" data-en="Week">Неделя</span><kbd>↑</kbd></button>
+          <button type="button" data-view="month" onclick="setViewMode('month')"><span data-ru="Месяц" data-en="Month">Месяц</span><kbd>↓</kbd></button>
+        </div>
+      </div>
+      <div class="help-popover">
+        <button class="help-button" id="schedule-help-button" type="button" aria-expanded="false" aria-controls="schedule-help" onclick="toggleScheduleHelp()" data-aria-ru="Как работает расписание" data-aria-en="How the schedule works">?</button>
+        <div class="help-panel" id="schedule-help" role="tooltip">
+          <div class="help-item help-item-q">
+            <span class="help-item-mark">14</span>
+            <div><strong data-ru="Горизонт планирования" data-en="Planning horizon">Горизонт планирования</strong><p data-ru="Новые задачи распределяются на 14 дней, начиная со следующего понедельника." data-en="New tasks are distributed across 14 days starting next Monday.">Новые задачи распределяются на 14 дней, начиная со следующего понедельника.</p></div>
+          </div>
+          <div class="help-item help-item-warn">
+            <span class="help-item-mark">▌</span>
+            <div><strong data-ru="Защита и ручной перенос" data-en="Protection and manual moves">Защита и ручной перенос</strong><p data-ru="Текущая неделя защищена от пересчёта. Жёлтый корешок означает, что задача перенесена вручную и останется на выбранной дате." data-en="The current week is protected from recalculation. A yellow edge means the task was moved manually and will stay on that date.">Текущая неделя защищена от пересчёта. Жёлтый корешок означает, что задача перенесена вручную и останется на выбранной дате.</p></div>
+          </div>
+          <div class="help-item help-item-success">
+            <span class="help-item-mark">≤15</span>
+            <div><strong data-ru="Нагрузка дня" data-en="Daily load">Нагрузка дня</strong><p data-ru="Полоса под датой показывает нагрузку. Суммарная сложность задач за день не должна превышать 15." data-en="The bar below a date shows its load. Total daily task complexity cannot exceed 15.">Полоса под датой показывает нагрузку. Суммарная сложность задач за день не должна превышать 15.</p></div>
+          </div>
+          <div class="help-item help-item-motivation">
+            <span class="help-item-mark">↕</span>
+            <div><strong data-ru="Порядок внутри дня" data-en="Order within a day">Порядок внутри дня</strong><p data-ru="Задачи чередуются от наименее интересной к наиболее интересной: сначала сложнее начать, затем проще переключиться." data-en="Tasks alternate from least to most motivating: start with the harder one, then switch to a more appealing one.">Задачи чередуются от наименее интересной к наиболее интересной: сначала сложнее начать, затем проще переключиться.</p></div>
+          </div>
+          <div class="help-item help-item-view">
+            <span class="help-item-mark">▦</span>
+            <div><strong data-ru="Неделя и месяц" data-en="Week and month">Неделя и месяц</strong><p data-ru="Недельный вид удобен для ближайших дел. Месячный показывает общую картину и позволяет переносить задачи между будущими датами." data-en="Week view is useful for upcoming work. Month view shows the bigger picture and lets you move tasks between future dates.">Недельный вид удобен для ближайших дел. Месячный показывает общую картину и позволяет переносить задачи между будущими датами.</p></div>
+          </div>
+          <div class="help-shortcuts">
+            <strong data-ru="Клавиатура" data-en="Keyboard">Клавиатура</strong>
+            <span><kbd>←</kbd><kbd>→</kbd> <span data-ru="период" data-en="period">период</span></span>
+            <span><kbd>↑</kbd> <span data-ru="неделя" data-en="week">неделя</span></span>
+            <span><kbd>↓</kbd> <span data-ru="месяц" data-en="month">месяц</span></span>
+          </div>
+        </div>
+      </div>
     </div>
-    <!-- p + span + br (Lab 1.2, 1.4) -->
-    <p style="font-size:12px; color:var(--text-dim); margin-top:4px;">
-      Горизонт <strong>14 дней</strong>. Текущая неделя — <em>locked</em>.
-      <br/>
-      Перетащи карточку, чтобы переместить задачу.
-    </p>
-  </div>
 
-  <!-- Week navigation -->
-  <section id="section-week">
     <div class="week-header">
-      <button class="week-nav-btn" id="prev-week" onclick="changeWeek(-1)" aria-label="Предыдущая неделя">‹</button>
-      <span class="week-label" id="week-label">—</span>
-      <button class="week-nav-btn" id="next-week" onclick="changeWeek(1)" aria-label="Следующая неделя">›</button>
-      <button class="btn btn-sm" onclick="goToCurrentWeek()">Сейчас</button>
+      <button class="week-nav-btn" type="button" onclick="changePeriod(-1)" data-aria-ru="Предыдущий период" data-aria-en="Previous period">‹</button>
+      <button class="week-date-button" id="period-label" type="button" onclick="goToCurrentPeriod()" data-title-ru="Вернуться к текущему периоду" data-title-en="Return to the current period">—</button>
+      <button class="week-nav-btn" type="button" onclick="changePeriod(1)" data-aria-ru="Следующий период" data-aria-en="Next period">›</button>
     </div>
+  </header>
 
-    <!-- h2 (Lab 1.1) -->
-    <h2>Недельный вид</h2>
-
-    <!-- h3 (Lab 1.1) -->
-    <h3>Когнитивная нагрузка за неделю рассчитывается автоматически</h3>
-
-    <div class="schedule-wrap">
-      <div class="schedule-grid" id="schedule-grid">
-        <!-- generated by JS -->
-      </div>
-    </div>
+  <section class="schedule-wrap" aria-live="polite">
+    <div class="schedule-grid" id="schedule-grid"></div>
   </section>
+</main>
 
-  <hr class="divider" />
-
-  <!-- Legend -->
-  <section id="section-legend">
-    <!-- h4, h5, h6 (Lab 1.1) -->
-    <h4>Легенда карточек</h4>
-
-    <div style="display:flex; gap:24px; flex-wrap:wrap; margin-top:12px; margin-bottom:16px;">
-      <div>
-        <h5>Срочность</h5>
-        <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;">
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-urg-5"></div> <span>Критично (5)</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-urg-3"></div> <span>Средне (3)</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-urg-1"></div> <span>Низко (1)</span>
-          </div>
-        </div>
-      </div>
-      <div>
-        <h5>Сложность</h5>
-        <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;">
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-cmp-5"></div> <span>Сложная (5)</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-cmp-3"></div> <span>Средняя (3)</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-cmp-1"></div> <span>Лёгкая (1)</span>
-          </div>
-        </div>
-      </div>
-      <div>
-        <h5>Мотивация</h5>
-        <div style="display:flex; flex-direction:column; gap:4px; margin-top:6px;">
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-mot-5"></div> <span>Хочется (5)</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-mot-3"></div> <span>Нейтрально (3)</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; font-size:11px;">
-            <div class="dot dot-mot-1"></div> <span>Не хочется (1)</span>
-          </div>
-        </div>
-      </div>
-      <div>
-        <h5>Статусы</h5>
-        <!-- Unordered list (Lab 1.5) -->
-        <ul class="styled" style="margin-top:6px;">
-          <li><span class="tag tag-warn">⚡ ручное</span> — вручную перенесена</li>
-          <li><span class="tag tag-ok">✓ done</span> — выполнена</li>
-        </ul>
-      </div>
-    </div>
-
-    <h6>Как пользоваться</h6>
-    <!-- Ordered list (Lab 1.5) -->
-    <ol class="styled">
-      <li>Нажми на карточку — увидишь детали и действия</li>
-      <li>Перетащи карточку в другой день — она станет <em>ручной</em></li>
-      <li>Добавляй новые задачи через <a href="add-task.html">+ Задача</a> — алгоритм расставит их сам</li>
-    </ol>
-  </section>
-
-</div>
-
-<!-- ===================== POPUP ===================== -->
 <div class="popup-overlay" id="task-popup">
   <div class="popup" role="dialog" aria-modal="true" aria-labelledby="popup-title">
-    <button class="popup-close" onclick="closePopup()" aria-label="Закрыть">✕</button>
-
+    <button class="popup-close" type="button" onclick="closePopup()" data-aria-ru="Закрыть" data-aria-en="Close">✕</button>
     <div class="popup-title" id="popup-title">—</div>
 
     <div class="popup-meta">
       <div class="popup-meta-item">
         <div class="meta-val" id="popup-urg">—</div>
-        <div class="meta-label">СРОЧНОСТЬ</div>
+        <div class="meta-label" data-ru="СРОЧНОСТЬ" data-en="URGENCY">СРОЧНОСТЬ</div>
       </div>
       <div class="popup-meta-item">
         <div class="meta-val" id="popup-cmp">—</div>
-        <div class="meta-label">СЛОЖНОСТЬ</div>
+        <div class="meta-label" data-ru="СЛОЖНОСТЬ" data-en="COMPLEXITY">СЛОЖНОСТЬ</div>
       </div>
       <div class="popup-meta-item">
         <div class="meta-val" id="popup-mot">—</div>
-        <div class="meta-label">МОТИВАЦИЯ</div>
+        <div class="meta-label" data-ru="МОТИВАЦИЯ" data-en="MOTIVATION">МОТИВАЦИЯ</div>
       </div>
     </div>
 
     <div class="popup-desc" id="popup-desc">—</div>
-
-    <div style="font-size:11px; color:var(--text-dim); margin-bottom:16px;">
-      Дедлайн: <strong id="popup-deadline">—</strong> ·
-      Запланировано: <strong id="popup-date">—</strong>
+    <div class="popup-dates">
+      <span data-ru="Дедлайн:" data-en="Deadline:">Дедлайн:</span> <strong id="popup-deadline">—</strong> ·
+      <span data-ru="Запланировано:" data-en="Scheduled:">Запланировано:</span> <strong id="popup-date">—</strong>
     </div>
 
     <div class="popup-actions">
-      <button class="btn btn-success btn-sm" id="popup-done-btn" onclick="markDone()">✓ Выполнено</button>
-      <button class="btn btn-sm" onclick="editTask()">Редактировать</button>
-      <button class="btn btn-danger btn-sm" onclick="deleteTask()">Удалить</button>
+      <button class="btn btn-success btn-sm" id="popup-done-btn" type="button" onclick="markDone()"><span class="done-check">✓</span> Выполнено</button>
+      <button class="btn btn-sm" type="button" onclick="editTask()" data-ru="Редактировать" data-en="Edit">Редактировать</button>
+      <button class="btn btn-danger btn-sm" type="button" onclick="deleteTask()" data-ru="Удалить" data-en="Delete">Удалить</button>
     </div>
   </div>
 </div>
 
+<div class="toast" id="toast" role="status"></div>
+
 <script>
-  // Загружаем пользователя и защищаем страницу
-  (async function() {
+  document.title = KuskeUI.text('Расписание', 'Schedule');
+
+  const DAYS = {
+    ru: ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'],
+    en: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
+  };
+  const MONTHS = {
+    ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+    en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  };
+  const MONTHS_FULL = {
+    ru: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
+    en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  };
+
+  let viewMode = 'week';
+  let weekOffset = 0;
+  let monthOffset = 0;
+  let activeTaskId = null;
+  let dragTaskId = null;
+  let tasks = [];
+  let sseConnection;
+
+  (async function loadUser() {
     try {
-      const res = await fetch('/api/me');
-      if (res.status === 401) {
+      const response = await fetch('/api/me');
+      if (response.status === 401) {
         window.location.href = '/login.html';
         return;
       }
-      const user = await res.json();
+      const user = await response.json();
       document.getElementById('nav-username').textContent = user.username;
-    } catch(e) {
+    } catch (_) {
       window.location.href = '/login.html';
     }
   })();
 
-  // Выход — вызываем API и редиректим на логин
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.href = '/login.html';
   }
-</script>
 
-<!-- ===================== JS ===================== -->
-<script>
-  // ---- State ----
-  const DAYS = ['ВС','ПН','ВТ','СР','ЧТ','ПТ','СБ'];
-  const DAYS_FULL = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
-  let weekOffset = 0;
-  let activeTaskId = null;
-  let dragTaskId = null;
-  let dragFromDate = null;
+  function showToast(message, error = false) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.className = `toast visible${error ? ' error' : ''}`;
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => { toast.className = 'toast'; }, 3200);
+  }
 
-  // Задачи загружаются с бэкенда (следующий шаг)
-  let tasks = [];
-  let nextId = 1;
+  function toggleScheduleHelp(force) {
+    const panel = document.getElementById('schedule-help');
+    const button = document.getElementById('schedule-help-button');
+    const open = typeof force === 'boolean' ? force : !panel.classList.contains('open');
+    panel.classList.toggle('open', open);
+    button.setAttribute('aria-expanded', String(open));
+  }
 
-  // Загружаем задачи с бэкенда
+  function toggleViewMenu(force) {
+    const menu = document.getElementById('view-menu');
+    const button = document.getElementById('period-status-button');
+    const open = typeof force === 'boolean' ? force : !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    button.setAttribute('aria-expanded', String(open));
+  }
+
   async function loadTasks() {
     try {
-        const res = await fetch('/api/tasks');
-        if (!res.ok) {
-            tasks = [];
-            renderSchedule();
-            return;
-        }
-
-        const data = await res.json();
-
-        const safeData = Array.isArray(data) ? data : [];
-
-        tasks = safeData.map(t => ({
-            id:            t.id,
-            title:         t.title,
-            desc:          t.description,
-            urgency:       t.urgency,
-            complexity:    t.complexity,
-            motivation:    t.motivation,
-            deadline:      t.deadline ? t.deadline.split('T')[0] : null,
-            scheduledDate: t.scheduled_date
-                ? t.scheduled_date.split('T')[0]
-                : null,
-            done:          t.status === 'done',
-            manual:        t.manually_placed,
-        }));
-
-        renderSchedule();
-
-    } catch(e) {
-        console.error('Failed to load tasks:', e);
-        tasks = [];
-        renderSchedule();
+      const response = await fetch('/api/tasks');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json();
+      tasks = (Array.isArray(data) ? data : []).map(task => ({
+        id: Number(task.id),
+        title: String(task.title || ''),
+        desc: String(task.description || ''),
+        urgency: Number(task.urgency),
+        complexity: Number(task.complexity),
+        motivation: Number(task.motivation),
+        deadline: task.deadline ? task.deadline.split('T')[0] : null,
+        scheduledDate: task.scheduled_date ? task.scheduled_date.split('T')[0] : null,
+        done: task.status === 'done',
+        manual: Boolean(task.manually_placed),
+      }));
+      renderSchedule();
+    } catch (_) {
+      tasks = [];
+      renderSchedule();
+      showToast(KuskeUI.text('Не удалось загрузить задачи.', 'Could not load tasks.'), true);
     }
-}
-
-  function offsetDate(days) {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    return d.toISOString().split('T')[0];
   }
 
-  function toDateStr(d) {
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
+  function toDateString(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
-}
+  }
 
-  // ---- Week range ----
   function getWeekStart(offset) {
     const today = new Date();
-    const day = today.getDay(); 
-    const mon = new Date(today);
-    mon.setDate(today.getDate() - (day === 0 ? 6 : day - 1) + offset * 7);
-    mon.setHours(0,0,0,0);
-    return mon;
+    const weekday = today.getDay();
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - (weekday === 0 ? 6 : weekday - 1) + offset * 7);
+    monday.setHours(0, 0, 0, 0);
+    return monday;
   }
 
-  function changeWeek(dir) {
-    weekOffset += dir;
+  function getMonthStart(offset) {
+    const today = new Date();
+    return new Date(today.getFullYear(), today.getMonth() + offset, 1);
+  }
+
+  function monthDifference(date, base) {
+    return (date.getFullYear() - base.getFullYear()) * 12 + date.getMonth() - base.getMonth();
+  }
+
+  function setViewMode(mode) {
+    if (mode !== 'week' && mode !== 'month') return;
+    if (mode !== viewMode) {
+      if (mode === 'month') {
+        monthOffset = weekOffset === 0 ? 0 : monthDifference(getWeekStart(weekOffset), new Date());
+      } else {
+        const millisecondsPerWeek = 7 * 86400000;
+        weekOffset = monthOffset === 0
+          ? 0
+          : Math.round((getWeekStartForDate(getMonthStart(monthOffset)) - getWeekStart(0)) / millisecondsPerWeek);
+      }
+      viewMode = mode;
+    }
+    toggleViewMenu(false);
     renderSchedule();
   }
 
-  function goToCurrentWeek() {
-    weekOffset = 0;
+  function changePeriod(direction) {
+    if (viewMode === 'week') weekOffset += direction;
+    else monthOffset += direction;
     renderSchedule();
   }
 
-  // ---- Render ----
+  function goToCurrentPeriod() {
+    if (viewMode === 'week') weekOffset = 0;
+    else monthOffset = 0;
+    renderSchedule();
+  }
+
+  function getWeekStartForDate(date) {
+    const result = new Date(date);
+    const weekday = result.getDay();
+    result.setDate(result.getDate() - (weekday === 0 ? 6 : weekday - 1));
+    result.setHours(0, 0, 0, 0);
+    return result;
+  }
+
+  function firstSchedulableDate() {
+    return getWeekStart(1);
+  }
+
+  function isDateLocked(dateString) {
+    const date = new Date(`${dateString}T00:00:00`);
+    return date < firstSchedulableDate();
+  }
+
   function renderSchedule() {
     const grid = document.getElementById('schedule-grid');
-    const badge = document.getElementById('week-status-badge');
-    const label = document.getElementById('week-label');
-    const weekStart = getWeekStart(weekOffset);
-    const today = new Date(); today.setHours(0,0,0,0);
-    const isCurrentWeek = weekOffset === 0;
+    const status = document.getElementById('period-status-text');
+    const statusButton = document.getElementById('period-status-button');
+    const label = document.getElementById('period-label');
+    document.querySelectorAll('.view-menu [data-view]').forEach(button => {
+      button.classList.toggle('selected', button.dataset.view === viewMode);
+    });
+    document.querySelector('.schedule-page').classList.toggle('month-view', viewMode === 'month');
 
-    badge.textContent = isCurrentWeek ? 'текущая неделя' : weekOffset < 0 ? 'прошлая неделя' : 'будущая неделя';
-    badge.className = 'tag ' + (isCurrentWeek ? 'tag-q' : weekOffset < 0 ? 'tag-warn' : 'tag-ok');
-
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
-    label.textContent = `${weekStart.getDate()} ${monthShort(weekStart)} — ${weekEnd.getDate()} ${monthShort(weekEnd)} ${weekEnd.getFullYear()}`;
-
-    grid.innerHTML = '';
-
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(weekStart);
-      d.setDate(weekStart.getDate() + i);
-      const dateStr = toDateStr(d);
-      const isPast    = d < today;
-      const isToday   = toDateStr(d) === toDateStr(today);
-      const isLocked  = isCurrentWeek;
-
-      const dayTasks = tasks.filter(t => t.scheduledDate === dateStr);
-
-      // Compute load
-      const load = dayTasks.reduce((s, t) => s + t.complexity, 0);
-      const maxLoad = 15;
-      const loadPct = Math.min(load / maxLoad * 100, 100);
-      const loadClass = load > 12 ? 'over' : load > 9 ? 'warn' : '';
-
-      const col = document.createElement('div');
-      col.className = 'day-col' + (isToday ? ' today' : '') + (isPast && !isToday ? ' past' : '') + (isLocked ? ' locked' : '');
-      col.dataset.date = dateStr;
-
-      col.innerHTML = `
-        <div class="day-header">
-          <div class="day-name">${DAYS[(d.getDay())]}</div>
-          <div class="day-num">${d.getDate()}</div>
-          <div class="day-load" title="Нагрузка: ${load}/${maxLoad}">
-            <div class="day-load-fill ${loadClass}" style="width:${loadPct}%"></div>
-          </div>
-        </div>
-        <div class="day-drop-zone ${isLocked ? 'locked-zone' : ''}" data-date="${dateStr}"
-          ondragover="onDragOver(event)"
-          ondrop="onDrop(event, '${dateStr}')"
-          ondragleave="onDragLeave(event)">
-          ${dayTasks.map(t => taskCardHTML(t)).join('')}
-          ${dayTasks.length === 0 ? '<div style="height:40px;"></div>' : ''}
-        </div>
-      `;
-      grid.appendChild(col);
+    if (viewMode === 'month') {
+      renderMonth(grid, status, statusButton, label);
+      return;
     }
 
+    renderWeek(grid, status, statusButton, label);
+  }
+
+  function updatePeriodStatus(status, statusButton, offset, unit) {
+    const current = offset === 0;
+    const past = offset < 0;
+    if (unit === 'month') {
+      status.textContent = current
+        ? KuskeUI.text('текущий месяц', 'current month')
+        : past
+          ? KuskeUI.text('прошлый месяц', 'past month')
+          : KuskeUI.text('будущий месяц', 'future month');
+    } else {
+      status.textContent = current
+        ? KuskeUI.text('текущая неделя', 'current week')
+        : past
+          ? KuskeUI.text('прошлая неделя', 'past week')
+          : KuskeUI.text('будущая неделя', 'future week');
+    }
+    statusButton.className = `period-status-button ${current ? 'tag-q' : past ? 'tag-warn' : 'tag-ok'}`;
+  }
+
+  function renderWeek(grid, status, statusButton, label) {
+    const start = getWeekStart(weekOffset);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    const language = KuskeUI.state.language;
+    updatePeriodStatus(status, statusButton, weekOffset, 'week');
+    label.textContent = `${start.getDate()} ${MONTHS[language][start.getMonth()]} — ${end.getDate()} ${MONTHS[language][end.getMonth()]} ${end.getFullYear()}`;
+
+    grid.className = 'schedule-grid week-grid';
+    grid.innerHTML = '';
+    for (let index = 0; index < 7; index += 1) {
+      const date = new Date(start);
+      date.setDate(start.getDate() + index);
+      grid.appendChild(buildWeekDay(date, language));
+    }
     attachCardListeners();
   }
 
-  function taskCardHTML(t) {
-    return `
-      <div class="task-card ${t.done ? 'done' : ''} ${t.manual ? 'manually-placed' : ''}"
-        data-id="${t.id}"
-        draggable="true"
-        ondragstart="onDragStart(event, ${t.id})"
-        ondragend="onDragEnd(event)"
-        ondblclick="toggleDoneById(event, ${t.id})"
-        title="Двойной клик — отметить выполненным"
-      >
-        <div class="task-title">${t.title}</div>
-        <div class="task-dots">
-          <div class="dot dot-urg-${t.urgency}" title="Срочность: ${t.urgency}"></div>
-          <div class="dot dot-cmp-${t.complexity}" title="Сложность: ${t.complexity}"></div>
-          <div class="dot dot-mot-${t.motivation}" title="Мотивация: ${t.motivation}"></div>
-        </div>
-        ${t.deadline ? `<div class="task-deadline ${deadlineClass(t.deadline)}">${t.deadline}</div>` : ''}
+  function buildWeekDay(date, language) {
+    const dateString = toDateString(date);
+    const dayTasks = tasks.filter(task => task.scheduledDate === dateString);
+    const load = dayTasks.reduce((total, task) => total + task.complexity, 0);
+    const loadPercent = Math.min((load / 15) * 100, 100);
+    const loadClass = load > 12 ? 'over' : load > 9 ? 'warn' : '';
+    const todayString = toDateString(new Date());
+    const locked = isDateLocked(dateString);
+    const column = document.createElement('div');
+    column.className = `day-col${dateString === todayString ? ' today' : ''}${locked ? ' locked' : ''}`;
+    column.innerHTML = `
+      <div class="day-header">
+        <div class="day-name">${DAYS[language][date.getDay()]}</div>
+        <div class="day-num">${date.getDate()}</div>
+        ${loadBarHTML(load, loadPercent, loadClass)}
       </div>
-    `;
+      ${dropZoneHTML(dateString, dayTasks, locked, '')}`;
+    return column;
   }
 
-  function deadlineClass(dl) {
-    const diff = (new Date(dl) - new Date()) / 86400000;
-    return diff < 1 ? 'urgent' : diff < 3 ? 'near' : '';
+  function renderMonth(grid, status, statusButton, label) {
+    const monthStart = getMonthStart(monthOffset);
+    const language = KuskeUI.state.language;
+    const currentYear = new Date().getFullYear();
+    updatePeriodStatus(status, statusButton, monthOffset, 'month');
+    label.textContent = `${MONTHS_FULL[language][monthStart.getMonth()]}${monthStart.getFullYear() === currentYear ? '' : ` ${monthStart.getFullYear()}`}`;
+    grid.className = 'schedule-grid month-grid';
+    grid.innerHTML = '';
+
+    const mondayOrder = [1, 2, 3, 4, 5, 6, 0];
+    mondayOrder.forEach(dayIndex => {
+      const heading = document.createElement('div');
+      heading.className = 'month-weekday';
+      heading.textContent = DAYS[language][dayIndex];
+      grid.appendChild(heading);
+    });
+
+    const calendarStart = getWeekStartForDate(monthStart);
+    const monthEnd = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0);
+    const calendarEnd = new Date(monthEnd);
+    const daysToSunday = calendarEnd.getDay() === 0 ? 0 : 7 - calendarEnd.getDay();
+    calendarEnd.setDate(calendarEnd.getDate() + daysToSunday);
+    const cellCount = Math.round((calendarEnd - calendarStart) / 86400000) + 1;
+
+    for (let index = 0; index < cellCount; index += 1) {
+      const date = new Date(calendarStart);
+      date.setDate(calendarStart.getDate() + index);
+      grid.appendChild(buildMonthDay(date, monthStart.getMonth()));
+    }
+    attachCardListeners();
   }
 
-  function monthShort(d) {
-    return ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'][d.getMonth()];
+  function buildMonthDay(date, selectedMonth) {
+    const dateString = toDateString(date);
+    const dayTasks = tasks.filter(task => task.scheduledDate === dateString);
+    const load = dayTasks.reduce((total, task) => total + task.complexity, 0);
+    const loadPercent = Math.min((load / 15) * 100, 100);
+    const loadClass = load > 12 ? 'over' : load > 9 ? 'warn' : '';
+    const outside = date.getMonth() !== selectedMonth;
+    const locked = isDateLocked(dateString);
+    const today = dateString === toDateString(new Date());
+    const cell = document.createElement('div');
+    cell.className = `month-day${outside ? ' outside-month' : ''}${today ? ' today' : ''}${locked ? ' locked' : ''}`;
+    cell.innerHTML = `
+      <div class="month-day-header">
+        <span class="month-day-number">${date.getDate()}</span>
+        ${loadBarHTML(load, loadPercent, loadClass)}
+      </div>
+      ${dropZoneHTML(dateString, dayTasks, locked, 'month-drop-zone')}`;
+    return cell;
   }
 
-  // ---- Card click → popup ----
+  function loadBarHTML(load, loadPercent, loadClass) {
+    return `<div class="day-load" title="${KuskeUI.text('Нагрузка', 'Load')}: ${load}/15"><div class="day-load-fill ${loadClass}" style="width:${loadPercent}%"></div></div>`;
+  }
+
+  function dropZoneHTML(dateString, dayTasks, locked, extraClass) {
+    return `<div class="day-drop-zone ${extraClass} ${locked ? 'locked-zone' : ''}" data-date="${dateString}"
+      ondragover="onDragOver(event)" ondrop="onDrop(event, '${dateString}')" ondragleave="onDragLeave(event)">
+      ${dayTasks.map(taskCardHTML).join('')}
+    </div>`;
+  }
+
+  function taskCardHTML(task) {
+    const deadline = /^\d{4}-\d{2}-\d{2}$/.test(String(task.deadline || '')) ? task.deadline : '';
+    return `
+      <div class="task-card ${task.done ? 'done' : ''} ${task.manual ? 'manually-placed' : ''}"
+        data-id="${task.id}" draggable="true" ondragstart="onDragStart(event, ${task.id})" ondragend="onDragEnd(event)">
+        <div class="task-card-heading">
+          <div class="task-title">${escapeHTML(task.title)}</div>
+        </div>
+        ${deadline ? `<div class="task-deadline ${deadlineClass(deadline)}">${deadline}</div>` : ''}
+      </div>`;
+  }
+
+  function escapeHTML(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return value.replace(/[&<>"']/g, character => entities[character]);
+  }
+
+  function deadlineClass(deadline) {
+    const difference = (new Date(deadline) - new Date()) / 86400000;
+    return difference < 1 ? 'urgent' : difference < 3 ? 'near' : '';
+  }
+
   function attachCardListeners() {
     document.querySelectorAll('.task-card').forEach(card => {
-      let clickTimer = null;
-      card.addEventListener('click', (e) => {
-        // Delay single-click to distinguish from dblclick
+      let clickTimer;
+      card.addEventListener('click', event => {
         clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => {
-          const id = parseInt(card.dataset.id);
-          openPopup(id);
-        }, 220);
+        if (event.detail > 1) return;
+        clickTimer = setTimeout(() => openPopup(Number(card.dataset.id)), 360);
       });
-      card.addEventListener('dblclick', (e) => {
-        clearTimeout(clickTimer); // cancel popup opening
+      card.addEventListener('dblclick', event => {
+        event.stopPropagation();
+        clearTimeout(clickTimer);
+        toggleDoneById(Number(card.dataset.id));
       });
     });
   }
 
   function openPopup(id) {
-    const t = tasks.find(x => x.id === id);
-    if (!t) return;
+    const task = tasks.find(item => item.id === id);
+    if (!task) return;
     activeTaskId = id;
-
-    document.getElementById('popup-title').textContent = t.title;
-    document.getElementById('popup-urg').textContent   = t.urgency;
-    document.getElementById('popup-cmp').textContent   = t.complexity;
-    document.getElementById('popup-mot').textContent   = t.motivation;
-    document.getElementById('popup-desc').textContent  = t.desc || '—';
-    document.getElementById('popup-deadline').textContent = t.deadline || 'не задан';
-    document.getElementById('popup-date').textContent  = t.scheduledDate || '—';
-
-    const doneBtn = document.getElementById('popup-done-btn');
-    doneBtn.textContent = t.done ? '↩ Вернуть' : '✓ Выполнено';
-
+    document.getElementById('popup-title').textContent = task.title;
+    document.getElementById('popup-urg').textContent = task.urgency;
+    document.getElementById('popup-cmp').textContent = task.complexity;
+    document.getElementById('popup-mot').textContent = task.motivation;
+    document.getElementById('popup-desc').textContent = task.desc || '—';
+    document.getElementById('popup-deadline').textContent = task.deadline || KuskeUI.text('не задан', 'not set');
+    document.getElementById('popup-date').textContent = task.scheduledDate || '—';
+    document.getElementById('popup-done-btn').innerHTML = task.done
+      ? `<span class="done-check">↩</span> ${KuskeUI.text('Вернуть', 'Reopen')}`
+      : `<span class="done-check">✓</span> ${KuskeUI.text('Выполнено', 'Complete')}`;
     document.getElementById('task-popup').classList.add('open');
   }
 
@@ -433,146 +481,67 @@
     activeTaskId = null;
   }
 
-// ===================== MARK DONE (popup) =====================
-async function markDone() {
-  if (!activeTaskId) return;
-  const t = tasks.find(x => x.id === activeTaskId);
-  if (!t) return;
-
-  const newStatus = t.done ? 'pending' : 'done';
-
-  try {
-    const res = await fetch(`/api/tasks/${t.id}`, {
-      method: 'PUT',
+  async function updateStatus(id) {
+    const task = tasks.find(item => item.id === id);
+    if (!task) return;
+    const response = await fetch(`/api/tasks/${id}`, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title:           t.title,
-        description:     t.desc || '',
-        urgency:         t.urgency,
-        complexity:      t.complexity,
-        motivation:      t.motivation,
-        deadline:        t.deadline || null,
-        scheduled_date:  t.scheduledDate 
-                           ? new Date(t.scheduledDate + 'T12:00:00').toISOString() 
-                           : null,
-        status:          newStatus,
-        manually_placed: t.manual,
-      })
+      body: JSON.stringify({ status: task.done ? 'pending' : 'done' }),
     });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || `HTTP ${res.status}`);
-    }
-
-    await loadTasks();   // полная перезагрузка из БД
-    closePopup();
-
-  } catch (e) {
-    console.error('❌ markDone failed:', e);
-    alert('Не удалось обновить статус:\n' + e.message);
-  }
-}
-
-// ===================== DOUBLE-CLICK =====================
-async function toggleDoneById(event, id) {
-  event.stopPropagation();
-
-  const t = tasks.find(x => x.id === id);
-  if (!t) return;
-
-  const newStatus = t.done ? 'pending' : 'done';
-
-  try {
-    const res = await fetch(`/api/tasks/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title:           t.title,
-        description:     t.desc || '',
-        urgency:         t.urgency,
-        complexity:      t.complexity,
-        motivation:      t.motivation,
-        deadline:        t.deadline || null,
-        scheduled_date:  t.scheduledDate 
-                           ? new Date(t.scheduledDate + 'T12:00:00').toISOString() 
-                           : null,
-        status:          newStatus,
-        manually_placed: t.manual,
-      })
-    });
-
-    if (!res.ok) throw new Error('Backend error');
-
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     await loadTasks();
-  } catch (e) {
-    console.error('❌ toggleDone failed:', e);
-    alert('Не удалось отметить задачу');
   }
-}
+
+  async function markDone() {
+    if (!activeTaskId) return;
+    try {
+      await updateStatus(activeTaskId);
+      closePopup();
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось обновить задачу.', 'Could not update the task.'), true);
+    }
+  }
+
+  async function toggleDoneById(id) {
+    try {
+      await updateStatus(id);
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось обновить задачу.', 'Could not update the task.'), true);
+    }
+  }
 
   function editTask() {
-    console.log('🔧 editTask вызван | activeTaskId =', activeTaskId, 'тип:', typeof activeTaskId);
+    if (activeTaskId) window.location.href = `/add-task.html?edit=${activeTaskId}`;
+  }
 
-    if (!activeTaskId || isNaN(Number(activeTaskId))) {
-        console.error('❌ Невозможно редактировать: activeTaskId отсутствует или некорректный');
-        alert('Ошибка: ID задачи не определён.\n\nЗакрой popup и открой его заново (кликни по карточке).');
-        return;
-    }
-
-    const id = Number(activeTaskId);
-    console.log('✅ Переходим в редактирование задачи №', id);
-
-    closePopup();
-    window.location.href = `add-task.html?edit=${id}`;
-}
-
-// ===================== DELETE =====================
   async function deleteTask() {
     if (!activeTaskId) return;
-
-    if (!confirm('Удалить задачу навсегда?')) return;
-
+    if (!window.confirm(KuskeUI.text('Удалить задачу?', 'Delete this task?'))) return;
     try {
-      const res = await fetch(`/api/tasks/${activeTaskId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Delete failed');
-
-      await loadTasks();     // ← вместо ручного фильтра
+      const response = await fetch(`/api/tasks/${activeTaskId}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       closePopup();
-    } catch (e) {
-      console.error('❌ delete failed:', e);
-      alert('Не удалось удалить задачу');
+      await loadTasks();
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось удалить задачу.', 'Could not delete the task.'), true);
     }
   }
 
-  // Close popup on overlay click
-  document.getElementById('task-popup').addEventListener('click', function(e) {
-    if (e.target === this) closePopup();
-  });
-
-  // Close popup on Escape
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closePopup();
-  });
-
-  // ---- Drag and Drop ----
   function onDragStart(event, id) {
     dragTaskId = id;
-    dragFromDate = tasks.find(t => t.id === id)?.scheduledDate;
     event.dataTransfer.effectAllowed = 'move';
-    setTimeout(() => {
-      event.target.classList.add('dragging');
-    }, 0);
+    setTimeout(() => event.target.classList.add('dragging'), 0);
   }
 
   function onDragEnd(event) {
     event.target.classList.remove('dragging');
-    document.querySelectorAll('.day-drop-zone').forEach(z => z.classList.remove('drag-over'));
+    document.querySelectorAll('.day-drop-zone').forEach(zone => zone.classList.remove('drag-over'));
   }
 
   function onDragOver(event) {
+    if (isDateLocked(event.currentTarget.dataset.date)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
     event.currentTarget.classList.add('drag-over');
   }
 
@@ -580,75 +549,77 @@ async function toggleDoneById(event, id) {
     event.currentTarget.classList.remove('drag-over');
   }
 
-  async function onDrop(event, dateStr) {
+  async function onDrop(event, dateString) {
     event.preventDefault();
     event.currentTarget.classList.remove('drag-over');
-    if (!dragTaskId) return;
-
-    const t = tasks.find(x => x.id === dragTaskId);
-    if (!t) return;
-
-    if (t.scheduledDate !== dateStr) {
-        t.scheduledDate = dateStr;
-        t.manual = true;
-
-        // Сохраняем в БД
-        await fetch(`/api/tasks/${t.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                title:          t.title,
-                description:    t.desc,
-                urgency:        t.urgency,
-                complexity:     t.complexity,
-                motivation:     t.motivation,
-                scheduled_date: new Date(dateStr + 'T12:00:00').toISOString(),
-                manually_placed: true,
-                status:         t.done ? 'done' : 'pending',
-            }),
-        });
+    if (isDateLocked(dateString)) {
+      showToast(KuskeUI.text('Текущая и прошедшие недели защищены от переноса.', 'Current and past weeks are locked.'), true);
+      return;
     }
-
-    dragTaskId = null;
-    dragFromDate = null;
-    renderSchedule();
-}
-
-  // ---- Init ----
-  loadTasks();
-
-    // ===================== REAL-TIME UPDATES (SSE) =====================
-  let sseConnection;
+    const task = tasks.find(item => item.id === dragTaskId);
+    if (!task || task.scheduledDate === dateString) return;
+    try {
+      const response = await fetch(`/api/tasks/${task.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scheduled_date: new Date(`${dateString}T12:00:00`).toISOString(),
+          manually_placed: true,
+        }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      await loadTasks();
+    } catch (_) {
+      showToast(KuskeUI.text('Не удалось перенести задачу.', 'Could not move the task.'), true);
+    } finally {
+      dragTaskId = null;
+    }
+  }
 
   function startSSE() {
     if (sseConnection) sseConnection.close();
-
     sseConnection = new EventSource('/api/tasks/events');
-
-    sseConnection.onmessage = function(event) {
-      console.log('📨 SSE raw data received:', event.data);   // ← отладка
-
-      const data = JSON.parse(event.data);
-      console.log('📥 SSE message type:', data.type);
-
-      if (data.type === 'connected') {
-        console.log('✅ SSE соединение успешно установлено');
-      }
-      if (data.type === 'tasks-updated') {
-        console.log('📥 Real-time: задачи обновлены (из Telegram / бота)');
-        loadTasks();
+    sseConnection.onmessage = event => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'tasks-updated') loadTasks();
+      } catch (_) {
+        // Ignore malformed events and keep the connection alive.
       }
     };
-
-    sseConnection.onerror = function(err) {
-      console.warn('❌ SSE ошибка:', err);
-      setTimeout(startSSE, 3000);
-    };
-
-    console.log('✅ SSE real-time подключён');
   }
 
-  // Запуск
+  document.addEventListener('click', event => {
+    const popover = document.querySelector('.help-popover');
+    if (!popover.contains(event.target)) toggleScheduleHelp(false);
+    const switcher = document.getElementById('view-switcher');
+    if (!switcher.contains(event.target)) toggleViewMenu(false);
+  });
+
+  document.addEventListener('keydown', event => {
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (event.key === 'ArrowLeft') changePeriod(-1);
+    if (event.key === 'ArrowRight') changePeriod(1);
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setViewMode('week');
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setViewMode('month');
+    }
+    if (event.key === 'Escape') {
+      closePopup();
+      toggleScheduleHelp(false);
+      toggleViewMenu(false);
+    }
+  });
+
+  document.getElementById('task-popup').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closePopup();
+  });
+
   window.addEventListener('load', () => {
     loadTasks();
     startSSE();

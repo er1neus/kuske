@@ -1,7 +1,4 @@
-.PHONY: run run-api run-bot migrate-up migrate-down docker-up docker-down docker-logs
-
-run:
-	go run ./cmd/server/main.go
+.PHONY: run-api run-bot migrate-up migrate-down docker-up docker-down docker-logs
 
 run-api:
 	go run ./cmd/api/main.go

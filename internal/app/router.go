@@ -24,15 +24,11 @@ func NewRouter(cfg *config.Config, authHandler *handler.AuthHandler, taskHandler
 		api.GET("/tasks", taskHandler.List)
 		api.POST("/tasks", taskHandler.Create)
 		api.PUT("/tasks/:id", taskHandler.Update)
+		api.PATCH("/tasks/:id", taskHandler.Patch)
 		api.DELETE("/tasks/:id", taskHandler.Delete)
 		api.POST("/telegram/disconnect", authHandler.TelegramDisconnect)
 
-		api.GET("/tasks/events", tasksEvents)
-
-		api.GET("/telegram/link", func(c *gin.Context) {
-			c.Set("botUsername", cfg.BotUsername)
-			authHandler.TelegramLink(c)
-		})
+		api.GET("/tasks/events", tasksEvents(middleware.GlobalBroadcaster))
 
 		api.POST("/telegram/link", func(c *gin.Context) {
 			c.Set("botUsername", cfg.BotUsername)
@@ -59,10 +55,10 @@ func NewRouter(cfg *config.Config, authHandler *handler.AuthHandler, taskHandler
 			internal.POST("/tasks/user/:user_id", internalHandler.CreateTask)
 			internal.GET("/tasks/:id", internalHandler.GetTask)
 			internal.PUT("/tasks/:id", internalHandler.UpdateTask)
+			internal.PATCH("/tasks/:id", internalHandler.PatchTask)
 			internal.DELETE("/tasks/:id", internalHandler.DeleteTask)
 
 			internal.GET("/settings/registration", internalHandler.GetRegistrationSetting)
-			internal.PUT("/settings/registration", internalHandler.SetRegistrationSetting)
 			internal.POST("/settings/registration/toggle", internalHandler.ToggleRegistrationSetting)
 		}
 	}
@@ -83,32 +79,44 @@ func NewRouter(cfg *config.Config, authHandler *handler.AuthHandler, taskHandler
 	return r
 }
 
-func tasksEvents(c *gin.Context) {
-	c.Header("Content-Type", "text/event-stream")
-	c.Header("Cache-Control", "no-cache")
-	c.Header("Connection", "keep-alive")
-	c.Header("Access-Control-Allow-Origin", "*")
+func tasksEvents(broadcaster *middleware.Broadcaster) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		c.Header("Cache-Control", "no-cache, no-transform")
+		c.Header("X-Accel-Buffering", "no")
 
-	ch := make(chan string, 1)
-	middleware.GlobalBroadcaster.AddClient(ch)
-	defer middleware.GlobalBroadcaster.RemoveClient(ch)
+		ch := make(chan string, 1)
+		broadcaster.AddClient(ch)
+		defer broadcaster.RemoveClient(ch)
 
-	fmt.Fprintf(c.Writer, "data: %s\n\n", `{"type":"connected"}`)
-	c.Writer.Flush()
-
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case msg := <-ch:
-			fmt.Fprintf(c.Writer, "data: %s\n\n", msg)
-			c.Writer.Flush()
-		case <-ticker.C:
-			fmt.Fprintf(c.Writer, ": keep-alive\n\n")
-			c.Writer.Flush()
-		case <-c.Request.Context().Done():
+		if err := writeSSE(c, "data: %s\n\n", `{"type":"connected"}`); err != nil {
 			return
 		}
+
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-c.Request.Context().Done():
+				return
+			case msg, ok := <-ch:
+				if !ok || writeSSE(c, "data: %s\n\n", msg) != nil {
+					return
+				}
+			case <-ticker.C:
+				if writeSSE(c, ": keep-alive\n\n") != nil {
+					return
+				}
+			}
+		}
 	}
+}
+
+func writeSSE(c *gin.Context, format string, args ...any) error {
+	if _, err := fmt.Fprintf(c.Writer, format, args...); err != nil {
+		return err
+	}
+	c.Writer.Flush()
+	return nil
 }

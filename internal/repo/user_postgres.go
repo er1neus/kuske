@@ -2,11 +2,14 @@ package repo
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
-	"kuske/internal/domain"
 	"time"
 
+	"kuske/internal/domain"
+	"kuske/internal/port"
+
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jmoiron/sqlx"
 )
 
@@ -21,17 +24,16 @@ func NewUserPostgres(db *sqlx.DB) *UserPostgres {
 func (r *UserPostgres) Create(ctx context.Context, user *domain.User) error {
 	query := `
 	INSERT INTO users (username, email, phone, password)
-	VALUES (:username, :email, :phone, :password)
+	VALUES ($1, $2, $3, $4)
 	RETURNING id, created_at`
 
-	rows, err := r.db.NamedQueryContext(ctx, query, user)
-	if err != nil {
+	if err := r.db.QueryRowContext(ctx, query,
+		user.Username,
+		user.Email,
+		user.Phone,
+		user.Password,
+	).Scan(&user.ID, &user.CreatedAt); err != nil {
 		return fmt.Errorf("UserPostgres.Create: %w", err)
-	}
-	defer rows.Close()
-
-	if rows.Next() {
-		return rows.Scan(&user.ID, &user.CreatedAt)
 	}
 	return nil
 }
@@ -55,10 +57,16 @@ func (r *UserPostgres) GetByID(ctx context.Context, id int64) (*domain.User, err
 }
 
 func (r *UserPostgres) SaveTelegramToken(ctx context.Context, userID int64, token string, exp time.Time) error {
-	_, err := r.db.ExecContext(ctx,
+	result, err := r.db.ExecContext(ctx,
 		`UPDATE users SET telegram_link_token=$1, telegram_token_exp=$2 WHERE id=$3`,
 		token, exp, userID)
-	return err
+	if err != nil {
+		return fmt.Errorf("UserPostgres.SaveTelegramToken: %w", err)
+	}
+	if err := requireOneRow(result); err != nil {
+		return fmt.Errorf("UserPostgres.SaveTelegramToken: %w", err)
+	}
+	return nil
 }
 
 func (r *UserPostgres) GetByTelegramToken(ctx context.Context, token string) (*domain.User, error) {
@@ -72,19 +80,7 @@ func (r *UserPostgres) GetByTelegramToken(ctx context.Context, token string) (*d
 }
 
 func (r *UserPostgres) SaveTelegramChatID(ctx context.Context, userID, chatID int64) error {
-	var existingUserID int64
-	err := r.db.GetContext(ctx, &existingUserID,
-		`SELECT id FROM users WHERE telegram_chat_id = $1 AND id != $2 LIMIT 1`,
-		chatID, userID)
-
-	if err == nil {
-		return fmt.Errorf("telegram_chat_id_already_used")
-	}
-	if err != sql.ErrNoRows {
-		return fmt.Errorf("SaveTelegramChatID: check failed: %w", err)
-	}
-
-	_, err = r.db.ExecContext(ctx,
+	result, err := r.db.ExecContext(ctx,
 		`UPDATE users 
          SET telegram_chat_id = $1,
              telegram_link_token = NULL,
@@ -93,9 +89,22 @@ func (r *UserPostgres) SaveTelegramChatID(ctx context.Context, userID, chatID in
 		chatID, userID)
 
 	if err != nil {
+		if isTelegramChatIDConflict(err) {
+			return fmt.Errorf("SaveTelegramChatID: %w", port.ErrTelegramChatIDAlreadyInUse)
+		}
 		return fmt.Errorf("SaveTelegramChatID: update failed: %w", err)
 	}
+	if err := requireOneRow(result); err != nil {
+		return fmt.Errorf("SaveTelegramChatID: %w", err)
+	}
 	return nil
+}
+
+func isTelegramChatIDConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) &&
+		pgErr.Code == "23505" &&
+		pgErr.ConstraintName == "uk_telegram_chat_id"
 }
 
 func (r *UserPostgres) GetByTelegramChatID(ctx context.Context, chatID int64) (*domain.User, error) {
@@ -109,7 +118,7 @@ func (r *UserPostgres) GetByTelegramChatID(ctx context.Context, chatID int64) (*
 }
 
 func (r *UserPostgres) ClearTelegramChatID(ctx context.Context, userID int64) error {
-	_, err := r.db.ExecContext(ctx,
+	result, err := r.db.ExecContext(ctx,
 		`UPDATE users 
 		 SET telegram_chat_id = NULL,
 		     telegram_link_token = NULL,
@@ -117,6 +126,9 @@ func (r *UserPostgres) ClearTelegramChatID(ctx context.Context, userID int64) er
 		 WHERE id = $1`,
 		userID)
 	if err != nil {
+		return fmt.Errorf("UserPostgres.ClearTelegramChatID: %w", err)
+	}
+	if err := requireOneRow(result); err != nil {
 		return fmt.Errorf("UserPostgres.ClearTelegramChatID: %w", err)
 	}
 	return nil

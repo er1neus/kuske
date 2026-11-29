@@ -1,4 +1,4 @@
-# KuSke: Docker microservices layout
+# Kuske: Docker services layout
 
 ## Services
 
@@ -39,8 +39,3 @@ docker compose logs --tail=80 api
 docker compose logs --tail=80 bot
 ```
 
-The old monolithic local entrypoint still exists:
-
-```bash
-go run ./cmd/server/main.go
-```

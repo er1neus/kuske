@@ -1,13 +1,15 @@
 package service
 
 import (
-	"kuske/internal/domain"
+	"sort"
 	"time"
+
+	"kuske/internal/domain"
 )
 
 const (
 	maxLoadPerDay = 15
-	horizonDays   = 21
+	horizonDays   = 14
 )
 
 func SchedulerService(tasks []domain.Task, now time.Time) []domain.Task {
@@ -42,7 +44,7 @@ func SchedulerService(tasks []domain.Task, now time.Time) []domain.Task {
 	}
 
 	for i := range toSchedule {
-		date := findBestDay(load, nextMonday, horizonDays)
+		date := findBestDay(load, nextMonday, horizonDays, toSchedule[i].Complexity)
 		if date == nil {
 			result = append(result, toSchedule[i])
 			continue
@@ -56,7 +58,46 @@ func SchedulerService(tasks []domain.Task, now time.Time) []domain.Task {
 	return result
 }
 
-func findBestDay(load map[string]int, start time.Time, horizon int) *time.Time {
+// OrderTasksForDisplay keeps dates in chronological order and alternates tasks
+// inside each day from the lowest motivation to the highest. Motivation affects
+// only the order in which a day is shown, not the date chosen by the scheduler.
+func OrderTasksForDisplay(tasks []domain.Task) []domain.Task {
+	grouped := make(map[string][]domain.Task)
+	keys := make([]string, 0)
+	seen := make(map[string]bool)
+
+	for _, task := range tasks {
+		key := "~unscheduled"
+		if task.ScheduledDate != nil {
+			key = task.ScheduledDate.Format("2006-01-02")
+		}
+		if !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+		grouped[key] = append(grouped[key], task)
+	}
+
+	sort.Strings(keys)
+	ordered := make([]domain.Task, 0, len(tasks))
+	for _, key := range keys {
+		dayTasks := grouped[key]
+		sort.SliceStable(dayTasks, func(i, j int) bool {
+			return dayTasks[i].Motivation < dayTasks[j].Motivation
+		})
+
+		for left, right := 0, len(dayTasks)-1; left <= right; left, right = left+1, right-1 {
+			ordered = append(ordered, dayTasks[left])
+			if left != right {
+				ordered = append(ordered, dayTasks[right])
+			}
+		}
+	}
+
+	return ordered
+}
+
+func findBestDay(load map[string]int, start time.Time, horizon, taskLoad int) *time.Time {
 	bestDay := (*time.Time)(nil)
 	bestLoad := maxLoadPerDay + 1
 
@@ -65,14 +106,14 @@ func findBestDay(load map[string]int, start time.Time, horizon int) *time.Time {
 		key := d.Format("2006-01-02")
 		dayLoad := load[key]
 
-		if dayLoad < bestLoad {
+		if dayLoad+taskLoad <= maxLoadPerDay && dayLoad < bestLoad {
 			bestLoad = dayLoad
 			t := d
 			bestDay = &t
 		}
 	}
 
-	if bestLoad >= maxLoadPerDay {
+	if bestDay == nil {
 		return nil
 	}
 	return bestDay

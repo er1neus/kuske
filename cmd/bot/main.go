@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"kuske/config"
 	"kuske/internal/client"
@@ -31,5 +33,7 @@ func main() {
 	}
 
 	log.Info().Str("api_base_url", cfg.APIBaseURL).Msg("Telegram bot starting")
-	bot.Start(context.Background())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	bot.Start(ctx)
 }

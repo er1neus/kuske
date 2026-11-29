@@ -64,6 +64,12 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
+type authClaims struct {
+	UserID   int64  `json:"user_id"`
+	Username string `json:"username"`
+	jwt.RegisteredClaims
+}
+
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -77,10 +83,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"user_id":  user.ID,
-		"username": user.Username,
-		"exp":      time.Now().Add(30 * 24 * time.Hour).Unix(),
+	expiresAt := time.Now().Add(30 * 24 * time.Hour)
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, authClaims{
+		UserID:   user.ID,
+		Username: user.Username,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(expiresAt),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
 	})
 	tokenStr, err := token.SignedString([]byte(h.jwtSecret))
 	if err != nil {
@@ -88,18 +98,20 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	c.SetCookie("token", tokenStr, 30*20*3600, "/", "", false, true)
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie("token", tokenStr, 30*24*3600, "/", "", requestIsHTTPS(c), true)
 	c.JSON(http.StatusOK, user)
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
-	c.SetCookie("token", "", -1, "/", "", false, true)
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie("token", "", -1, "/", "", requestIsHTTPS(c), true)
 	c.JSON(http.StatusOK, gin.H{"status": "logged out"})
 }
 
 func (h *AuthHandler) Me(c *gin.Context) {
-	userID := c.MustGet("userID").(float64)
-	user, err := h.userSvc.GetByID(c.Request.Context(), int64(userID))
+	userID := c.MustGet("userID").(int64)
+	user, err := h.userSvc.GetByID(c.Request.Context(), userID)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "user not found"})
 		return
@@ -108,7 +120,7 @@ func (h *AuthHandler) Me(c *gin.Context) {
 }
 
 func (h *AuthHandler) TelegramLink(c *gin.Context) {
-	userID := int64(c.MustGet("userID").(float64))
+	userID := c.MustGet("userID").(int64)
 	botUsername := c.GetString("botUsername")
 
 	url, err := h.userSvc.GenerateTelegramLink(c.Request.Context(), userID, botUsername)
@@ -120,7 +132,7 @@ func (h *AuthHandler) TelegramLink(c *gin.Context) {
 }
 
 func (h *AuthHandler) TelegramDisconnect(c *gin.Context) {
-	userID := int64(c.MustGet("userID").(float64))
+	userID := c.MustGet("userID").(int64)
 
 	if err := h.userSvc.ClearTelegramChatID(c.Request.Context(), userID); err != nil {
 		log.Error().Err(err).Int64("user_id", userID).Msg("TelegramDisconnect failed")
@@ -129,4 +141,8 @@ func (h *AuthHandler) TelegramDisconnect(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "disconnected"})
+}
+
+func requestIsHTTPS(c *gin.Context) bool {
+	return c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https"
 }

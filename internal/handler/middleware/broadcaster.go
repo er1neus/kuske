@@ -11,19 +11,22 @@ type Broadcaster struct {
 	mu      sync.Mutex
 }
 
-var GlobalBroadcaster = &Broadcaster{
-	clients: make(map[chan string]struct{}),
+const tasksUpdatedMessage = `{"type":"tasks-updated"}`
+
+func NewBroadcaster() *Broadcaster {
+	return &Broadcaster{clients: make(map[chan string]struct{})}
 }
 
+var GlobalBroadcaster = NewBroadcaster()
+
 func (b *Broadcaster) SendUpdate() {
-	log.Info().Msg("SSE: broadcasting tasks-updated")
+	log.Debug().Msg("SSE: broadcasting tasks-updated")
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	msg := `{"type":"tasks-updated"}`
 	for ch := range b.clients {
 		select {
-		case ch <- msg:
+		case ch <- tasksUpdatedMessage:
 		default:
 		}
 	}
@@ -37,7 +40,9 @@ func (b *Broadcaster) AddClient(ch chan string) {
 
 func (b *Broadcaster) RemoveClient(ch chan string) {
 	b.mu.Lock()
-	delete(b.clients, ch)
-	close(ch)
+	if _, ok := b.clients[ch]; ok {
+		delete(b.clients, ch)
+		close(ch)
+	}
 	b.mu.Unlock()
 }
